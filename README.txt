@@ -33,14 +33,14 @@ CONTROLS
 NEW IN REVISION 7.1 — BOMBER OPERATIONS
 - Bomber HP is now 350. Air-Defense missiles deal 175 damage each, so two direct missile hits destroy a full-health Bomber.
 - A Bomber below 60% HP flies at 65% of its normal speed. Damaged aircraft also show a small smoke trail.
-- Each Airbase can maintain a maximum of 7 Bomber airframes total. The cap includes ready Bombers, Bombers in their 15-second landing turnaround, Bombers in training, and Bombers currently airborne with a slot reserved at that Airbase.
+- Each Airbase can maintain a maximum of 7 Bomber airframes total. The cap includes ready Bombers, Bombers in their 25-second landing turnaround, Bombers in training, and Bombers currently airborne with a slot reserved at that Airbase.
 - Once an Airbase has seven committed Bombers, it cannot train another one until one of those Bombers is destroyed and frees a slot.
-- Each landed Bomber has its own 15-second turnaround cooldown. Cooling aircraft cannot be deployed.
+- Each landed Bomber has its own 25-second turnaround cooldown. Cooling aircraft cannot be deployed.
 - Bomber damage is persistent across sorties; landing/turnaround does not silently restore HP.
 - If an Airbase is destroyed, every Bomber physically stationed or cooling inside that Airbase is destroyed with it.
 - Bombers already airborne when their Airbase is destroyed survive. After completing their strike they look for another friendly Airbase with a genuinely free airframe slot.
 - If no Airbase has room, returning Bombers recover to/orbit around the Capital and are unavailable for deployment.
-- Stranded Bombers automatically claim a free slot and fly to a new/available Airbase when capacity appears. They then complete the normal 15-second turnaround before becoming deployable again.
+- Stranded Bombers automatically claim a free slot and fly to a new/available Airbase when capacity appears. They then complete the normal 25-second turnaround before becoming deployable again.
 
 REVISION 7 — AIRBASE / BOMBERS
 - Airbase costs $500 and Bomber costs $100.
@@ -79,7 +79,7 @@ REVISION 6 / 6.1 FEATURES RETAINED
 - Elite Soldiers and SPGs use distinct silhouettes.
 - Hive Turrets actively assign enemies inside the full Hive detection radius to their hunters.
 - Military Command Center costs $500, is limited to one per player, accelerates training by 30%, enables MAX / 10 / 5 / 1 controls, and supports three named convoy presets.
-- Cities and Megacities have five levels. Each upgrade costs 50% of original construction cost and multiplies current income by 1.5.
+- Cities and Megacities have five levels. Cities gain $25/min per $50 upgrade (10s); Megacities gain $50/min per $150 upgrade (15s). Capital levels gate building and deployed military capacity and shared projects. See docs/BALANCE_PROGRESSION_V1.md.
 
 IMPLEMENTATION / PERFORMANCE NOTES
 - Canvas rendering instead of one DOM element per battlefield entity.

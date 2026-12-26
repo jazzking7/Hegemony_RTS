@@ -5,9 +5,9 @@ const path = require('path');
 const { bootProject, snapshot, simulate, snapshotHash } = require('./runtime-harness');
 
 const ROOT = path.resolve(__dirname, '..');
-// Compact territories, central zones and $200 income change AI movement and
-// economy. Includes owned area; verified against two independent seeded runs.
-const EXPECTED_BASELINE_HASH = 'd5a7722f54170bf978b0665c63734710a2737ba66388d378b817dc61cc380cd1';
+// Balance & Progression V1 changes costs, timers and capital capacity.
+// Includes project state; verified against two independent seeded runs.
+const EXPECTED_BASELINE_HASH = 'f6c67a85f4bd5335d71e5e6567784bf44f4799a461e6c1421218f996cb1c38cf';
 
 function fresh(seed = 123456) {
   const context = bootProject(ROOT, seed);

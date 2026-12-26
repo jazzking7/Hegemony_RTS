@@ -15,6 +15,7 @@
     rebuildSpatialHashes();
     processPathRequests();
     updateCaptureZones(dt);
+    updateProgression();
     updateEconomy(dt);
     updateResearch(dt);
     updateTraining(dt);

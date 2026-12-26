@@ -63,6 +63,7 @@
     const handler = handlers.get(envelope?.command?.name);
     const actor = Number(envelope?.playerId);
     if (!handler || !Number.isInteger(actor) || actor < 0 || actor >= game.players.length) return;
+    if (envelope.command.name === 'placeBuilding' && envelope.command.args?.length >= 4 && envelope.command.args[3] !== actor) return false;
     const remote = actor !== LOCAL_PLAYER_ID;
     const savedPlayerId = PLAYER_ID;
     const savedSelection = game.selected;
@@ -96,6 +97,7 @@
   placeBuilding = wrap('placeBuilding', placeBuilding, args => args[3] ?? LOCAL_PLAYER_ID, () => null);
   removeOwnedBuilding = wrap('removeOwnedBuilding', removeOwnedBuilding, args => args[0]?.playerId);
   applyBuildingOnsiteUpgrade = wrap('applyBuildingOnsiteUpgrade', applyBuildingOnsiteUpgrade, args => args[0]?.playerId, () => ({ ok:true, queued:true }));
+  upgradeCapital = wrap('upgradeCapital', upgradeCapital, args => args[0]?.playerId);
   upgradeSettlement = wrap('upgradeSettlement', upgradeSettlement, args => args[0]?.playerId);
   trainUnits = wrap('trainUnits', trainUnits, args => args[0]?.playerId);
   trainConvoy = wrap('trainConvoy', trainConvoy, args => args[0]?.playerId);
@@ -142,8 +144,9 @@
       escortsPerAircraft: game.escortsPerAircraft
     };
     for (const key of Object.keys(saved)) if (Object.hasOwn(payload,key)) game[key]=payload[key];
-    deployAttackLocal();
+    const result = deployAttackLocal();
     if (PLAYER_ID !== LOCAL_PLAYER_ID) Object.assign(game, saved);
+    return result;
   });
   deployAttack = function networkDeployAttack() {
     if (applying) return deployAttackLocal();
@@ -230,6 +233,8 @@
         if(!Number.isInteger(command.args[0]?.$entity)) return {ok:false,reason:'Orders require a real owned facility.'};
       }
       if(playerCommands.has(command.name) && command.args[0]!==actor) return {ok:false,reason:'Invalid commander.'};
+      const targetEntity = command.args[0]?.$entity ? game.entityById.get(command.args[0].$entity) : null;
+      if(targetEntity?.kind==='building' && !isOperationalBuilding(targetEntity) && command.name!=='removeOwnedBuilding') return {ok:false,reason:'Structure is still under construction.'};
       if(getActor && command.name!=='togglePause' && Number(getActor(command.args.map(decode)))!==actor) return {ok:false,reason:'You can only command your own forces.'};
       const payload=command.args[0];
       const facilityId=payload?.siteId ?? payload?.systemId ?? (payload?.chosenBaseId || null);

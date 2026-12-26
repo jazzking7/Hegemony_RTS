@@ -33,7 +33,7 @@ console.log('PASS EW radar tree / geometry / vulnerability');
   d.game.projectiles.push({kind:'fighterA2AMissile',playerId:1,x:1300,y:1000,vx:1,vy:0,speed:380,turnRate:6,targetId:soldier.id,initialTargetId:soldier.id,damage:300,life:5});
   context.Math.random=()=>0;
   d.rebuildSpatialHashes(); d.updateElectronicWarfare(0);
-  assert(Math.abs(d.getEntityStat(soldier,'speed',76)-45.6)<1e-6);
+  assert(Math.abs(d.getEntityStat(soldier,'speed',d.UNITS.basic.speed)-d.UNITS.basic.speed*0.60)<1e-6);
   assert(Math.abs(d.getEntityStat(soldier,'range',95)-52.25)<1e-6);
   assert.equal(drone.alive,false);
   assert.equal(d.game.projectiles.some(p=>p.kind==='fighterA2AMissile'),false);
@@ -116,6 +116,8 @@ console.log('PASS EW research tree renders and directional cone geometry is resp
   for(let i=0;i<12;i++) d.aiBuild(ai);
   const stations=d.game.buildings.filter(b=>b.alive&&b.playerId===ai.id&&['radarStation','jammingStation','spoofingStation'].includes(b.type));
   assert(stations.length>=1);
+  // Antennas are inactive while being constructed.
+  d.game.time += 10; d.updateProgression();
   d.aiBuild(ai);
   const enemy=d.game.players.find(p=>p.alive&&p.id!==ai.id)?.capital;
   const st=stations[0];
@@ -140,6 +142,7 @@ console.log('PASS AI adopts EW facilities and points antennas toward an enemy ca
     {pid:1,x:2150,y:900,heading:Math.PI}
   ];
   for(const side of layouts) {
+    d.game.players[side.pid].capital.level = 2; // stress fixture deliberately deploys 31 paid units
     for(let copy=0;copy<2;copy++) {
       d.createBuilding('radarStation',side.pid,side.x,side.y+copy*90,{ewHeading:side.heading});
       d.createBuilding('jammingStation',side.pid,side.x,side.y+180+copy*90,{ewHeading:side.heading});

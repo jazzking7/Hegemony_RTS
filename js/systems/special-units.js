@@ -86,6 +86,7 @@
         if ((fort.constructionProgress || 0) >= 20) {
           fort.constructionState = 'operational';
           fort.constructionProgress = 20;
+          activateCompletedBuilding(fort);
           fort.hp = fort.maxHp = BUILDINGS.fortress.hp;
           fort.garrisonIds = allArrived ? builders.map(u => u.id) : [];
           fort.builderIds = [];
@@ -170,7 +171,7 @@
     let best = null;
     let bestD2 = Infinity;
     for (const building of game.buildings) {
-      if (!building.alive || building.playerId !== unit.playerId || building.type === 'landmine') continue;
+      if (!isOperationalBuilding(building) || building.playerId !== unit.playerId || building.type === 'landmine') continue;
       if (building.type === 'fortress' && building.constructionState !== 'operational') continue;
       if (building.hp >= building.maxHp - 0.5) continue;
       const d2 = distSq(unit, building);
@@ -183,7 +184,7 @@
     let best = null;
     let bestD2 = Infinity;
     for (const building of game.buildings) {
-      if (!building.alive || building.playerId !== unit.playerId || building.type !== 'advancedEngineeringComplex') continue;
+      if (!isOperationalBuilding(building) || building.playerId !== unit.playerId || building.type !== 'advancedEngineeringComplex') continue;
       const d2 = distSq(unit, building);
       if (d2 < bestD2) { bestD2 = d2; best = building; }
     }
@@ -191,7 +192,7 @@
   }
 
   function getEngineerAutoOUTarget(unit, complex) {
-    if (!complex?.alive || !complex.engineerAutoOUEnabled || !hasResearchCapability(unit.playerId, 'engineerAutoOU')) return null;
+    if (!isOperationalBuilding(complex) || !complex.engineerAutoOUEnabled || !hasResearchCapability(unit.playerId, 'engineerAutoOU')) return null;
     const player = game.players[unit.playerId];
     if (!player?.alive) return null;
     const priority = complex.engineerOUPriority === 'functional' ? 'functional' : 'defense';
@@ -199,7 +200,7 @@
     let bestRank = Infinity;
     let bestD2 = Infinity;
     for (const building of game.buildings) {
-      if (!building.alive || building.playerId !== unit.playerId || building.type === 'capital' || building.type === 'landmine') continue;
+      if (!isOperationalBuilding(building) || building.playerId !== unit.playerId || building.type === 'capital' || building.type === 'landmine') continue;
       const check = canApplyBuildingOnsiteUpgrade(building, { engineerId: unit.id });
       if (!check.ok || player.money < check.cost) continue;
       const combat = isCombatBuilding(building);
@@ -241,7 +242,7 @@
   }
 
   function dispatchAdvancedEngineer(complex, recordIndex) {
-    if (!complex?.alive || complex.type !== 'advancedEngineeringComplex') return null;
+    if (!isOperationalBuilding(complex) || complex.type !== 'advancedEngineeringComplex') return null;
     complex.engineerBay ||= [];
     const record = complex.engineerBay[recordIndex];
     if (!record || (record.readyAt || 0) > game.time || game.liveEntityCount >= MAX_ENTITIES) return null;
@@ -264,7 +265,7 @@
 
   function updateEngineeringComplexes(dt) {
     for (const complex of game.buildings) {
-      if (!complex.alive || complex.type !== 'advancedEngineeringComplex') continue;
+      if (!isOperationalBuilding(complex) || complex.type !== 'advancedEngineeringComplex') continue;
       complex.engineerBay ||= [];
       const capacity = getEngineeringComplexCapacity(complex);
       complex.engineerDesiredCount = clamp(Math.floor(Number(complex.engineerDesiredCount) || 0), 0, capacity);
@@ -330,7 +331,7 @@
 
   function updateAdvancedEngineerUnit(unit, dt) {
     let complex = game.entityById.get(unit.homeComplexId);
-    if (!complex?.alive || complex.type !== 'advancedEngineeringComplex' || complex.playerId !== unit.playerId) {
+    if (!isOperationalBuilding(complex) || complex.type !== 'advancedEngineeringComplex' || complex.playerId !== unit.playerId) {
       complex = findNearestEngineeringComplex(unit);
       if (complex) unit.homeComplexId = complex.id;
       else {
@@ -619,7 +620,7 @@
     let best = null;
     let bestD2 = Infinity;
     for (const hub of game.buildings) {
-      if (!hub.alive || hub.playerId !== unit.playerId || hub.type !== 'droneHub') continue;
+      if (!isOperationalBuilding(hub) || hub.playerId !== unit.playerId || hub.type !== 'droneHub') continue;
       if (getDroneHubStoredCount(hub, 'loyalWingman') >= getDroneHubCapacity(hub, 'loyalWingman')) continue;
       const d2 = distSq(unit, hub);
       if (d2 < bestD2) { bestD2 = d2; best = hub; }
@@ -640,7 +641,7 @@
     if (!master?.alive || !master.airborne || master.playerId !== unit.playerId) master = null;
 
     let base = findEntityById(unit.homeAirbaseId);
-    if (!base?.alive || base.type !== 'airbase' || base.playerId !== unit.playerId) {
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || base.playerId !== unit.playerId) {
       base = findClosestFriendlyWingmanAirbase(unit);
       unit.homeAirbaseId = base?.id || null;
     }

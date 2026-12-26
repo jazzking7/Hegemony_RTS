@@ -2,7 +2,7 @@
 
 // Capture logic runs on the shared fixed-step simulation. Its layout has its
 // own random stream so drawing or UI activity cannot change multiplayer state.
-const CAPTURE_RULES = Object.freeze({ radius:60, spacing:200, captureSeconds:20, invasionSeconds:10, abandonmentSeconds:60, income:200, regionBonus:100 });
+const CAPTURE_RULES = Object.freeze({ radius:60, spacing:200, captureSeconds:20, invasionSeconds:10, abandonmentSeconds:60, income:200, regionBonus:25 });
 const captureQueryScratch = [];
 let captureQueryPadding = 100;
 
@@ -104,6 +104,7 @@ function getCaptureZonePresence(zone) {
     grid.queryCircle(zone.x, zone.y, zone.radius + captureQueryPadding, captureQueryScratch);
     for (const entity of captureQueryScratch) {
       if (!entity.alive || !game.players[entity.playerId]?.alive || entity.airborne || entity.lowAltitudeDrone || entity.garrisoned || entity.parachuting) continue;
+      if (entity.kind === 'building' && !isOperationalBuilding(entity)) continue;
       if (entity.kind === 'unit' && entity.lifecycleState && entity.lifecycleState !== LIFECYCLE_STATES.ACTIVE) continue;
       if (distSq(entity, zone) <= (zone.radius + entity.radius) ** 2) mask |= 1 << entity.playerId;
     }
@@ -212,7 +213,7 @@ function updateCaptureZoneAI(dt) {
 function renderCaptureZonePanel(zone) {
   els.selectionSubtitle.textContent = `${game.captureRegions[zone.regionId].name} · Zone ${zone.label}`;
   els.selectionContent.className = 'selection-content';
-  els.selectionContent.innerHTML = `<div class="stat-block"><div class="stat-head"><strong>CAPTURE ZONE ${zone.label}</strong><span>RADIUS 60</span></div><p data-zone-status></p><div class="progress-track"><div class="progress-fill" data-zone-progress></div></div><div class="stat-row"><span>Owner</span><strong data-zone-owner></strong></div><div class="stat-row"><span>Zone income</span><strong data-zone-income></strong></div><div class="stat-row"><span>Region control</span><strong data-zone-region></strong></div></div><p class="research-note">Ground units and buildings count, including edge overlap. Stay 20 seconds to capture. Rivals pause capture; leaving resets your progress.</p><button type="button" class="action-button" data-zone-deploy>DEPLOY TO THIS ZONE</button>`;
+  els.selectionContent.innerHTML = `<div class="stat-block"><div class="stat-head"><strong>CAPTURE ZONE ${zone.label}</strong><span>RADIUS 60</span></div><p data-zone-status></p><div class="progress-track"><div class="progress-fill" data-zone-progress></div></div><div class="stat-row"><span>Owner</span><strong data-zone-owner></strong></div><div class="stat-row"><span>Zone income</span><strong data-zone-income></strong></div><div class="stat-row"><span>Region control</span><strong data-zone-region></strong></div></div><p class="research-note">Ground units and completed buildings count, including edge overlap. Stay 20 seconds to capture. Rivals pause capture; leaving resets your progress.</p><button type="button" class="action-button" data-zone-deploy>DEPLOY TO THIS ZONE</button>`;
   els.selectionContent.querySelector('[data-zone-deploy]')?.addEventListener('click', () => openAttackModal(zone.x, zone.y));
   refreshCaptureZonePanel(zone);
 }

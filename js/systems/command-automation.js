@@ -144,7 +144,7 @@
   }
 
   function getCoordinationCenterBandwidth(center) {
-    if (!center?.alive || center.type !== 'advancedCoordinationCenter') return 0;
+    if (!isOperationalBuilding(center) || center.type !== 'advancedCoordinationCenter') return 0;
     let value = COMMAND_AUTOMATION_BALANCE.defaultBandwidth;
     if (isResearchComplete(center.playerId, 'caBandwidth1')) value++;
     if (isResearchComplete(center.playerId, 'caBandwidth2')) value++;
@@ -284,7 +284,7 @@
   function queueCommandUnit(facility, type, options = {}) {
     const isLoadout = typeof isInfantryLoadoutToken === 'function' && isInfantryLoadoutToken(type);
     const player = game.players[facility?.playerId];
-    if (!facility?.alive || !player?.alive) return false;
+    if (!isOperationalBuilding(facility) || !player?.alive) return false;
     if (isGroundMilitaryFacility(facility) && facility.queue.length >= 60) return false;
     let queueType = type;
     let configuration = null;
@@ -335,7 +335,7 @@
   }
 
   function findQueueMilitaryBase(playerId, preferredId = null) {
-    const bases = game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'militaryBase' && b.queue.length < 60);
+    const bases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'militaryBase' && b.queue.length < 60);
     if (preferredId) {
       const preferred = bases.find(b => b.id === preferredId);
       if (preferred) return preferred;
@@ -344,7 +344,7 @@
   }
 
   function findQueueAirbase(playerId, preferredId = null, type = null) {
-    const bases = game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'airbase' && (!type || getAirbaseAvailableSlots(b) > 0));
+    const bases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'airbase' && (!type || getAirbaseAvailableSlots(b) > 0));
     if (preferredId) {
       const preferred = bases.find(b => b.id === preferredId);
       if (preferred) return preferred;
@@ -353,7 +353,7 @@
   }
 
   function findQueueDroneHub(playerId) {
-    return game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'droneHub' && getDroneHubNetworkRoom(b, 'loyalWingman') > 0).sort((a, b) => a.queue.length - b.queue.length || a.id - b.id)[0] || null;
+    return game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'droneHub' && getDroneHubNetworkRoom(b, 'loyalWingman') > 0).sort((a, b) => a.queue.length - b.queue.length || a.id - b.id)[0] || null;
   }
 
   function getScheduledAirNodeEscortCount(playerId, node) {
@@ -401,7 +401,7 @@
     // required by the nodes assigned to it. If two nodes need incompatible
     // fleets whose combined types exceed capacity, another Airbase is used.
     const airNodes = schedule.nodes.filter(node => node.domain === 'air' && getScheduleNodeCount(node) > 0);
-    const airbases = game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'airbase').sort((a, b) => a.id - b.id);
+    const airbases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'airbase').sort((a, b) => a.id - b.id);
     const airPlans = new Map();
     for (const node of airNodes) {
       const nodeAircraft = COMMAND_AIR_TYPES.reduce((sum, type) => sum + (node.air[type] || 0), 0);
@@ -426,7 +426,7 @@
 
     for (const [baseId, plan] of airPlans) {
       const base = game.entityById.get(baseId);
-      if (!base?.alive) continue;
+      if (!isOperationalBuilding(base)) continue;
       for (const type of COMMAND_AIR_TYPES) {
         let missing = Math.max(0, (plan.requirements[type] || 0) - countAircraftCommitmentByType(base, type));
         while (missing-- > 0) {
@@ -440,8 +440,8 @@
     // maximum simultaneously staged requirement across assigned Airbases must
     // exist in the network. Launch-time transfer moves them to the selected base.
     const totalWingmenNeeded = [...airPlans.values()].reduce((sum, plan) => sum + (plan.wingmen || 0), 0);
-    const currentWingmen = game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'airbase').reduce((sum,b)=>sum+getAirbaseWingmanCommitment(b),0)
-      + game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'droneHub').reduce((sum,b)=>sum+getDroneHubStoredCount(b,'loyalWingman')+getDroneHubQueuedCount(b,'loyalWingman'),0);
+    const currentWingmen = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'airbase').reduce((sum,b)=>sum+getAirbaseWingmanCommitment(b),0)
+      + game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'droneHub').reduce((sum,b)=>sum+getDroneHubStoredCount(b,'loyalWingman')+getDroneHubQueuedCount(b,'loyalWingman'),0);
     let wingMissing = Math.max(0, totalWingmenNeeded - currentWingmen);
     while (wingMissing-- > 0) {
       const hub = findQueueDroneHub(playerId);
@@ -461,7 +461,7 @@
   }
 
   function airbaseHasSortie(base, composition, escortsPerAircraft = 0) {
-    if (!base?.alive || base.type !== 'airbase') return false;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return false;
     for (const type of COMMAND_AIR_TYPES) if (getAirbaseReadyCount(base, type) < Math.max(0, Math.floor(Number(composition?.[type]) || 0))) return false;
     const aircraft = COMMAND_AIR_TYPES.reduce((sum, type) => sum + Math.max(0, Math.floor(Number(composition?.[type]) || 0)), 0);
     const escorts = Math.min(getLoyalWingmanSortieCap(base.playerId), aircraft * Math.max(0, Math.floor(Number(escortsPerAircraft) || 0)));
@@ -481,6 +481,8 @@
     if (!militaryBaseHasComposition(base, composition)) return 0;
     const playerId = base.playerId;
     const groundTypes = getCommandGroundTypes(playerId, composition);
+    const commitment = getDeploymentCommitment([base], composition, groundTypes);
+    if (commitment > getMilitaryCapacityAvailable(playerId) || commitment > MAX_ENTITIES-entityCount()) return 0;
     const selectedRecords = Object.fromEntries(groundTypes.map(type => [type, []]));
     for (const type of groundTypes) {
       const amount = Math.max(0, Math.floor(Number(composition?.[type]) || 0));
@@ -534,6 +536,8 @@
     const playerId = base.playerId;
     const requested = COMMAND_AIR_TYPES.reduce((sum, type) => sum + (composition[type] || 0), 0);
     let escortRemaining = Math.min(getLoyalWingmanSortieCap(playerId), requested * escortsPerAircraft);
+    const commitment = getDeploymentCommitment([base], composition, COMMAND_AIR_TYPES) + escortRemaining;
+    if (commitment > getMilitaryCapacityAvailable(playerId) || commitment > MAX_ENTITIES-entityCount()) return 0;
     let launched = 0;
     const masters = [];
     let spawnIndex = 0;
@@ -597,7 +601,7 @@
   function findScheduleFacility(playerId, node) {
     const preferred = node?.facilityId != null ? game.entityById.get(node.facilityId) : null;
     if (node.domain === 'air') {
-      const candidates = game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'airbase');
+      const candidates = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'airbase');
       if (preferred?.alive && preferred.playerId === playerId && preferred.type === 'airbase') candidates.sort((a, b) => (a.id === preferred.id ? -1 : b.id === preferred.id ? 1 : a.id - b.id));
       const aircraft = COMMAND_AIR_TYPES.reduce((sum, type) => sum + Math.max(0, Math.floor(Number(node.air?.[type]) || 0)), 0);
       const escorts = Math.min(getLoyalWingmanSortieCap(playerId), aircraft * Math.max(0, Math.floor(Number(node.escortsPerAircraft) || 0)));
@@ -609,7 +613,7 @@
       return null;
     }
     if (preferred?.alive && preferred.playerId === playerId && isGroundMilitaryFacility(preferred) && militaryBaseHasComposition(preferred, node.ground)) return preferred;
-    return game.buildings.find(b => b.alive && b.playerId === playerId && isGroundMilitaryFacility(b) && militaryBaseHasComposition(b, node.ground)) || null;
+    return game.buildings.find(b => isOperationalBuilding(b) && b.playerId === playerId && isGroundMilitaryFacility(b) && militaryBaseHasComposition(b, node.ground)) || null;
   }
 
   function startScheduledDeployment(playerId, targetX, targetY, scheduleSource = null, options = {}) {
@@ -648,7 +652,7 @@
 
   function getRoutineById(routineId) {
     for (const center of game.buildings) {
-      if(!center.alive || center.type!=='advancedCoordinationCenter') continue;
+      if(!isOperationalBuilding(center) || center.type!=='advancedCoordinationCenter') continue;
       const routine=(center.automatedWarfare||[]).find(row=>row.id===routineId&&!row.cancelled); if(routine) return routine;
     }
     return null;
@@ -656,17 +660,17 @@
 
   function getRoutineBoundFacility(routine) {
     const facility=findEntityById(routine?.facilityId);
-    if(!facility?.alive || facility.playerId!==routine.playerId) return null;
+    if(!isOperationalBuilding(facility) || facility.playerId!==routine.playerId) return null;
     if(routine.kind==='theater' && !isGroundMilitaryFacility(facility)) return null;
     if((routine.kind==='areaDenial'||routine.kind==='routineFlight')&&facility.type!=='airbase') return null;
     return facility;
   }
 
   function createAutomatedWarfare(center, spec) {
-    if(!center?.alive || center.type!=='advancedCoordinationCenter'||!hasResearchCapability(center.playerId,'automatedWarfare')) return {ok:false,reason:'Advanced Coordination unavailable.'};
+    if(!isOperationalBuilding(center) || center.type!=='advancedCoordinationCenter'||!hasResearchCapability(center.playerId,'automatedWarfare')) return {ok:false,reason:'Advanced Coordination unavailable.'};
     if(getCoordinationCenterUsedBandwidth(center)>=getCoordinationCenterBandwidth(center)) return {ok:false,reason:'No Bandwidth available.'};
     const facility=findEntityById(spec?.facilityId);
-    if(!facility?.alive||facility.playerId!==center.playerId) return {ok:false,reason:'Bound facility unavailable.'};
+    if(!isOperationalBuilding(facility)||facility.playerId!==center.playerId) return {ok:false,reason:'Bound facility unavailable.'};
     if(spec.kind==='theater'&&!isGroundMilitaryFacility(facility)) return {ok:false,reason:'Theater Routine requires a ground military facility.'};
     if((spec.kind==='areaDenial'||spec.kind==='routineFlight')&&facility.type!=='airbase') return {ok:false,reason:'Aerial Automated Warfare requires an Airbase.'};
     if(spec.kind==='areaDenial'&&(spec.composition?.paratrooperPlane||0)>0) return {ok:false,reason:'Paratrooper Planes cannot join Area Denial.'};
@@ -751,7 +755,7 @@
   }
 
   function transferWingmenToAirbase(base,needed){
-    if(!base?.alive||base.type!=='airbase'||needed<=0)return 0; let moved=0;
+    if(!isOperationalBuilding(base)||base.type!=='airbase'||needed<=0)return 0; let moved=0;
     for(const other of game.buildings){
       if(moved>=needed)break;
       if(!other.alive||other.playerId!==base.playerId||other.id===base.id)continue;
@@ -767,7 +771,7 @@
   function getActiveAerialRoutinesForBase(base) {
     const out = [];
     for (const center of game.buildings) {
-      if (!center.alive || center.playerId !== base.playerId || center.type !== 'advancedCoordinationCenter') continue;
+      if (!isOperationalBuilding(center) || center.playerId !== base.playerId || center.type !== 'advancedCoordinationCenter') continue;
       for (const row of center.automatedWarfare || []) {
         if (!row.cancelled && !row.paused && row.facilityId === base.id && (row.kind === 'areaDenial' || row.kind === 'routineFlight')) out.push(row);
       }
@@ -787,7 +791,7 @@
     const ids = new Set(getActiveAerialRoutinesForBase(base).map(row => row.id));
     let count = 0;
     for (const hub of game.buildings) {
-      if (!hub.alive || hub.playerId !== base.playerId || hub.type !== 'droneHub') continue;
+      if (!isOperationalBuilding(hub) || hub.playerId !== base.playerId || hub.type !== 'droneHub') continue;
       for (let i = 0; i < (hub.queue || []).length; i++) if (hub.queue[i] === 'loyalWingman' && ids.has(hub.queueMeta?.[i]?.routineId)) count++;
     }
     return count;
@@ -820,7 +824,7 @@
 
   function updateAutomatedWarfare(dt){
     for(const center of game.buildings){
-      if(!center.alive||center.type!=='advancedCoordinationCenter'||!center.automatedWarfare?.length)continue;
+      if(!isOperationalBuilding(center)||center.type!=='advancedCoordinationCenter'||!center.automatedWarfare?.length)continue;
       if(game.time+1e-9<(center.nextAutomationTick||0))continue;
       center.nextAutomationTick=game.time+0.35;
       for(const routine of center.automatedWarfare){

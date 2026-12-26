@@ -75,7 +75,7 @@
   }
 
   function getOperationalSMCs(playerId) {
-    return game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'superiorMobilizationComplex');
+    return game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'superiorMobilizationComplex');
   }
 
   function hasOperationalSuperiorMobilizationComplex(playerId) {
@@ -553,7 +553,7 @@
   }
 
   function queueInfantryLoadoutTraining(facility, loadoutId, amount=1, options={}) {
-    if (!facility?.alive || !['militaryBase','superiorMobilizationComplex'].includes(facility.type)) return 0;
+    if (!isOperationalBuilding(facility) || !['militaryBase','superiorMobilizationComplex'].includes(facility.type)) return 0;
     const loadout=getInfantryLoadoutById(facility.playerId,loadoutId);
     if (!loadout || !hasOperationalSuperiorMobilizationComplex(facility.playerId)) return 0;
     if (facility.type==='superiorMobilizationComplex' && facility.queue.length>=60) return 0;
@@ -720,7 +720,7 @@
   }
 
   function getGroundDefinitionAvailable(facility, type) {
-    if (!facility?.alive) return 0;
+    if (!isOperationalBuilding(facility)) return 0;
     if (!isInfantryLoadoutToken(type)) return facility.storage?.[type] || 0;
     const parsed=parseInfantryLoadoutToken(type); if(!parsed||parsed.playerId!==facility.playerId)return 0;
     return getStoredInfantryLoadoutCount(facility,parsed.loadoutId);

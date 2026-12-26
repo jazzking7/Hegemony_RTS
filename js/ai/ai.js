@@ -175,7 +175,7 @@
   }
 
   function getAIResearchReserve(player) {
-    const hasMilitaryBase = game.buildings.some(b => b.alive && b.playerId === player.id && b.type === 'militaryBase');
+    const hasMilitaryBase = game.buildings.some(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'militaryBase');
     if (!hasMilitaryBase) return Infinity;
     const owned = game.buildings.filter(b => b.alive && b.playerId === player.id);
     const settlements = owned.filter(b => b.type === 'city' || b.type === 'megacity').length;
@@ -223,7 +223,7 @@
     if (!player?.isAI || !player.alive || !player.capital?.alive) return 0;
     // Losing the ground-production core is an economic emergency. The AI keeps
     // its research progress but stops buying new research until a Base is back.
-    if (!game.buildings.some(b => b.alive && b.playerId === player.id && b.type === 'militaryBase')) return 0;
+    if (!game.buildings.some(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'militaryBase')) return 0;
     let started = 0;
 
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -285,21 +285,30 @@
         player.ai.thinkTimer = rand(0.75, 1.20);
       }
 
+      // Upgrade before spending on more buildings when nearing the cap.
+      // Reserve cash by pausing discretionary spending until the upgrade starts.
+      const limits = getCapitalLimits(player.id);
+      const needsCapital = getCapitalLevel(player.id) < CAPITAL_LEVELS.length - 1 &&
+        !player.capital?.levelUpgrade && getBuildingCapacityUsed(player.id) >= limits.buildings - 1;
+      if (needsCapital && player.capital?.alive) {
+        if (startLevelUpgrade(player.capital, player.id)) noteAIMacroAction(player, 'capital-upgrade');
+      }
+      const savingForCapital = needsCapital && !player.capital?.levelUpgrade;
       // Macro remains deliberately responsive. Humanization applies to major
       // offensive orders, not to economy/build/research housekeeping.
-      if (player.ai.economyTimer <= 0) {
+      if (!savingForCapital && player.ai.economyTimer <= 0) {
         aiDevelopEconomy(player);
         player.ai.economyTimer = game.time < player.ai.threatUntil ? rand(1.25, 2.1) : rand(0.75, 1.35);
       }
-      if (player.ai.buildTimer <= 0) {
+      if (!savingForCapital && player.ai.buildTimer <= 0) {
         aiBuild(player);
         player.ai.buildTimer = game.time < player.ai.threatUntil ? rand(1.45, 2.4) : rand(0.95, 1.70);
       }
-      if (player.ai.researchTimer <= 0) {
+      if (!savingForCapital && player.ai.researchTimer <= 0) {
         aiResearch(player);
         player.ai.researchTimer = rand(2.0, 3.2);
       }
-      if (player.ai.trainTimer <= 0) {
+      if (!savingForCapital && player.ai.trainTimer <= 0) {
         aiTrain(player, game.time < player.ai.threatUntil && player.ai.threatStrength >= 8);
         player.ai.trainTimer = game.time < player.ai.threatUntil ? rand(0.48, 0.82) : rand(0.72, 1.22);
       }
@@ -308,7 +317,7 @@
       // allowed to silently sit on its economy for long stretches.
       if (player.money >= BUILDINGS.machineGun.cost + 20) player.ai.macroIdleTime += dt;
       else player.ai.macroIdleTime = Math.min(player.ai.macroIdleTime, 2.5);
-      if (player.ai.macroIdleTime >= 6.5) {
+      if (!savingForCapital && player.ai.macroIdleTime >= 6.5) {
         if (aiForceMacroAction(player)) player.ai.macroIdleTime = 0;
         else player.ai.macroIdleTime = 4.5; // retry soon, but not every frame
       }
@@ -325,6 +334,7 @@
   }
 
   function aiBuildAt(player, type, centerX, centerY, minRadius, maxRadius, attempts = 22) {
+    if (getBuildingCapacityUsed(player.id) >= getCapitalLimits(player.id).buildings || getProjectsUsed(player.id) >= getCapitalLimits(player.id).projects) return false;
     if (!BUILDINGS[type]) {
       player.ai.lastBuildFailure = `Unknown building: ${type}`;
       return false;
@@ -422,7 +432,7 @@
   }
 
   function aiUpgradeEconomy(player, owned, reserve = 0) {
-    const candidates = owned.filter(b => (b.type === 'city' || b.type === 'megacity') && (b.level || 1) < 5);
+    const candidates = owned.filter(b => isOperationalBuilding(b) && !b.levelUpgrade && (b.type === 'city' || b.type === 'megacity') && (b.level || 1) < 5);
     if (!candidates.length) return false;
     // Highest-income settlement first gives the strongest absolute return per
     // click and naturally makes valuable Megacities become economic anchors.
@@ -438,9 +448,8 @@
       // the full advanced-structure savings target.
       const protectedReserve = level < 3 ? Math.min(reserve, 100) : reserve;
       if (player.money < cost + protectedReserve + 40) continue;
-      player.money -= cost;
-      target.level = Math.min(5, level + 1);
-      noteAIMacroAction(player, `upgrade:${target.type}:L${target.level}`);
+      if (!startLevelUpgrade(target, player.id)) continue;
+      noteAIMacroAction(player, `upgrade:${target.type}:L${level + 1}`);
       return true;
     }
     return false;
@@ -478,7 +487,7 @@
       if (player.ai.saveTarget === 'megacity') return false;
     }
 
-    // Cheap settlement upgrades compound income rapidly, but only after the
+    // Cheap settlement upgrades improve income steadily, but only after the
     // current Megacity target has had a chance to claim its cash packet.
     if (aiUpgradeEconomy(player, owned, liquidReserve)) return true;
 
@@ -649,7 +658,7 @@
 
   function aiLaunchStrategicMissiles(player, targetPlayer) {
     let launched = 0;
-    const sites = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'missileLaunchSite');
+    const sites = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'missileLaunchSite');
     if (!sites.length) return 0;
     const enemyBuildings = game.buildings.filter(b => b.alive && b.playerId === targetPlayer.id && b.type !== 'landmine');
     const enemyUnits = game.units.filter(u => u.alive && u.playerId === targetPlayer.id && !u.airborne && !u.garrisoned);
@@ -834,7 +843,7 @@
   }
 
   function aiQueueStandardUnit(player, facility, type, reserve = 0) {
-    if (!facility?.alive || !isDefinitionUnlocked(player.id, 'unit', type) || !isTrainingFacilityFor(facility, type)) return false;
+    if (!isOperationalBuilding(facility) || !isDefinitionUnlocked(player.id, 'unit', type) || !isTrainingFacilityFor(facility, type)) return false;
     if (facility.type === 'airbase' && getAirbaseAvailableSlots(facility) <= 0) return false;
     if (facility.queue.length >= (facility.type === 'airbase' ? getAirbaseAircraftCapacity(player.id) : 55)) return false;
     if (['militaryBase','superiorMobilizationComplex'].includes(facility.type) && getGroundFacilityStoredCount(facility) + facility.queue.length >= getGroundFacilityStorageCapacity(facility)) return false;
@@ -854,7 +863,7 @@
   }
 
   function aiTrainDoctrineUnits(player, reserve) {
-    const complexes = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'advancedEngineeringComplex');
+    const complexes = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'advancedEngineeringComplex');
     for (const complex of complexes) {
       const desired = Math.min(3, getEngineeringComplexCapacity(complex));
       if (getEngineeringComplexCommitment(complex) < desired && player.money >= getEngineerTrainingCost(player.id) + reserve && Math.random() < 0.35) {
@@ -862,7 +871,7 @@
       }
     }
 
-    const hubs = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'droneHub');
+    const hubs = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'droneHub');
     for (const hub of hubs) {
       if (isDefinitionUnlocked(player.id, 'unit', 'loyalWingman') && Math.random() < 0.16) {
         const cost = getDroneBatchCost(player.id, 'loyalWingman', 1);
@@ -883,8 +892,8 @@
   }
 
   function aiTrain(player, emergency = false) {
-    const bases = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'militaryBase');
-    const airbases = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'airbase');
+    const bases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'militaryBase');
+    const airbases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'airbase');
     const reserve = emergency ? 0 : Math.max(getAIStructureSavingsReserve(player), Math.min(360, getAIEconomyReserve(player)));
     // Military Base recovery owns the budget while the last Base is down.
     if (!bases.length) return;
@@ -920,7 +929,7 @@
   }
 
   function aiReactToThreat(player, threat) {
-    const bases = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'militaryBase');
+    const bases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'militaryBase');
     if (!bases.length || entityCount() >= MAX_ENTITIES - 4) return;
     const desiredStrength = Math.min(30, Math.max(5, Math.ceil(threat.strength * 0.8)));
     let deployed = 0;
@@ -1013,7 +1022,7 @@
 
   function aiLaunchDroneWave(player, targetPlayer) {
     let launched = 0;
-    const hubs = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'droneHub');
+    const hubs = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'droneHub');
     for (const hub of hubs) {
       const available = getDroneHubStoredCount(hub, 'loiteringMunition');
       const amount = Math.min(available, game.time < 180 ? 10 : 20, MAX_ENTITIES - entityCount());
@@ -1036,11 +1045,11 @@
 
   function aiAttack(player) {
     if (entityCount() >= MAX_ENTITIES - 5) return 0;
-    const bases = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'militaryBase');
-    const airbases = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'airbase');
-    const droneHubs = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'droneHub');
-    const missileSites = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'missileLaunchSite');
-    const orbitalSystems = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'orbitalBeamSystem');
+    const bases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'militaryBase');
+    const airbases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'airbase');
+    const droneHubs = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'droneHub');
+    const missileSites = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'missileLaunchSite');
+    const orbitalSystems = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'orbitalBeamSystem');
     if (!bases.length && !airbases.length && !droneHubs.length && !missileSites.length && !orbitalSystems.length) return 0;
     const targets = agendaAttackCandidates(player, game.players.filter(p => p.alive && p.id !== player.id));
     if (!targets.length) return 0;

@@ -71,7 +71,7 @@
   }
 
   function isPointInEWEmission(station, x, y, stats = null, heading = null) {
-    if (!station?.alive) return false;
+    if (!isOperationalBuilding(station)) return false;
     stats ||= getEWStationStats(station);
     if (!stats) return false;
     const dx = x - station.x, dy = y - station.y;
@@ -84,13 +84,13 @@
   }
 
   function setEWAntennaHeading(station, heading) {
-    if (!station?.alive || !EW_STATION_TYPES.includes(station.type) || !Number.isFinite(heading)) return false;
+    if (!isOperationalBuilding(station) || !EW_STATION_TYPES.includes(station.type) || !Number.isFinite(heading)) return false;
     station.ewHeading = normalizeAngleRadians(heading);
     return true;
   }
 
   function beginEWAntennaAim(station) {
-    if (!station?.alive || station.playerId !== PLAYER_ID || !EW_STATION_TYPES.includes(station.type)) return false;
+    if (!isOperationalBuilding(station) || station.playerId !== PLAYER_ID || !EW_STATION_TYPES.includes(station.type)) return false;
     setBuildMode(null);
     game.ewAimingBuildingId = station.id;
     notify(`Aim ${BUILDINGS[station.type].shortName || BUILDINGS[station.type].name} antenna, then click a direction.`, 'good', 3);
@@ -125,7 +125,7 @@
   function getStrongestEWCoverageStats(type, playerId, x, y, fallbackStats = null) {
     let strongest = fallbackStats ? { ...fallbackStats } : null;
     for (const station of game.buildings) {
-      if (!station.alive || station.playerId !== playerId || station.type !== type) continue;
+      if (!isOperationalBuilding(station) || station.playerId !== playerId || station.type !== type) continue;
       const stats = getEWStationStats(station);
       if (!stats || !isPointInEWEmission(station, x, y, stats)) continue;
       if (!strongest) strongest = { ...stats };
@@ -337,7 +337,7 @@
     for (const u of game.units) if (u.alive && u.ewSpoofGoal && !hasStatus(u, 'spoofed')) u.ewSpoofGoal = null;
 
     for (const station of game.buildings) {
-      if (!station.alive || !EW_STATION_TYPES.includes(station.type)) continue;
+      if (!isOperationalBuilding(station) || !EW_STATION_TYPES.includes(station.type)) continue;
       const stats = getEWStationStats(station);
       if (!stats) continue;
       if (!Number.isFinite(station.ewNextEmissionAt)) station.ewNextEmissionAt = game.time + stats.interval;
@@ -354,7 +354,7 @@
     if (detectedUntil < game.time) return 1;
     let strongest = 0;
     for (const radar of game.buildings) {
-      if (!radar.alive || radar.playerId !== attackerPlayerId || radar.type !== 'radarStation') continue;
+      if (!isOperationalBuilding(radar) || radar.playerId !== attackerPlayerId || radar.type !== 'radarStation') continue;
       const stats = getEWStationStats(radar);
       if (stats && isPointInEWEmission(radar, target.x, target.y, stats)) strongest = Math.max(strongest, stats.damageVulnerability || 0);
     }

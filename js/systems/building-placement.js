@@ -6,7 +6,11 @@
   function checkPlacement(type, x, y, playerId = PLAYER_ID) {
     const def = BUILDINGS[type];
     const player = game.players[playerId];
+    if (!def || type === 'capital' || !Number.isFinite(x) || !Number.isFinite(y)) return { valid: false, reason: 'Invalid construction type or coordinates' };
     if (!player || !player.alive || !player.capital || !player.capital.alive) return { valid: false, reason: 'Capital unavailable' };
+    const limits = getCapitalLimits(playerId);
+    if (getBuildingCapacityUsed(playerId) >= limits.buildings) return { valid: false, reason: 'Building capacity reached — upgrade Capital' };
+    if (getProjectsUsed(playerId) >= limits.projects) return { valid: false, reason: 'All construction slots are occupied' };
     if (!isDefinitionUnlocked(playerId, 'building', type)) return { valid: false, reason: 'Locked by research' };
     if (type === 'militaryCommand' && game.buildings.some(b => b.alive && b.playerId === playerId && b.type === 'militaryCommand')) {
       return { valid: false, reason: 'Command Center limit reached' };
@@ -24,10 +28,10 @@
       return { valid: false, reason: `Research Center limit reached (${RESEARCH_CENTER_BUILD_CAP})` };
     }
     if (player.money < def.cost) return { valid: false, reason: 'Insufficient funds' };
-    const useFortressGarrison = type === 'fortress' && getStoredGroundUnitCount(playerId) >= 10;
+    const useFortressGarrison = type === 'fortress' && getStoredGroundUnitCount(playerId) >= 10 && getMilitaryCapacityAvailable(playerId) >= 10;
     const entityNeed = type === 'fortress' ? (useFortressGarrison ? 11 : 1) : 1;
     if (entityCount() > MAX_ENTITIES - entityNeed) return { valid: false, reason: 'Entity limit reached' };
-    if (type === 'fortress' && !useFortressGarrison && getAvailableAdvancedEngineerCount(playerId) < 1) return { valid: false, reason: 'Requires 10 stored infantry or an available Advanced Engineer' };
+    if (type === 'fortress' && !useFortressGarrison && getAvailableAdvancedEngineerCount(playerId) < 1) return { valid: false, reason: 'Requires 10 stored infantry and 10 free military slots, or an available Advanced Engineer' };
     if (x < def.radius + 12 || y < def.radius + 12 || x > WORLD.width - def.radius - 12 || y > WORLD.height - def.radius - 12) {
       return { valid: false, reason: 'Outside battlefield' };
     }
@@ -111,7 +115,7 @@
     player.money -= BUILDINGS[type].cost;
     let building;
     if (type === 'fortress') {
-      const useGarrison = getStoredGroundUnitCount(playerId) >= 10;
+      const useGarrison = getStoredGroundUnitCount(playerId) >= 10 && getMilitaryCapacityAvailable(playerId) >= 10;
       building = createBuilding(type, playerId, x, y, {
         hp: 500,
         maxHp: BUILDINGS.fortress.hp,
@@ -127,11 +131,17 @@
         if (sent < 10 && playerId === PLAYER_ID) notify(`Fortress convoy mobilized with ${sent}/10 infantry; replacements will deploy as they become available.`, 'warning', 4);
       }
     } else {
-      building = createBuilding(type, playerId, x, y);
+      const duration = getBuildingConstructionTime(type);
+      building = createBuilding(type, playerId, x, y, {
+        constructionState: 'building', constructionProgress: 0,
+        constructionDuration: duration, constructionStartedAt: game.time,
+        constructionEndsAt: game.time + duration
+      });
     }
+    if (!building) { player.money += BUILDINGS[type].cost; return null; }
     if (playerId === PLAYER_ID) {
       if (type === 'fortress') notify(building.allowGarrisonConstruction ? 'Fortress site established. Ten infantry are moving to construct it.' : 'Fortress site established. Advanced Engineers will construct it.', 'good', 3.2);
-      else notify(`${BUILDINGS[type].name} constructed.`, 'good', 3.2);
+      else notify(`${BUILDINGS[type].name} under construction · ${building.constructionDuration}s.`, 'good', 3.2);
       if (game.continuousBuild) {
         // Keep placement active. Selection remains clear so the right panel does not
         // steal focus while the player is placing a construction chain.

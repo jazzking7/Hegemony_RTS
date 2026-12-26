@@ -17,10 +17,14 @@
     const areaValue = document.getElementById('territorialAreaValue');
     if (controlValue) controlValue.textContent = `${(controlledArea / (WORLD.width * WORLD.height) * 100).toFixed(2)}%`;
     if (areaValue) areaValue.textContent = `${Math.round(controlledArea).toLocaleString()} units²`;
-    const activeUnits = game.units.filter(u => u.alive && u.playerId === PLAYER_ID).length;
+    const activeUnits = getMilitaryCapacityUsed(PLAYER_ID);
+    const limits = getCapitalLimits(PLAYER_ID);
     const storedUnits = game.buildings.filter(b => b.alive && b.playerId === PLAYER_ID && DEPLOYMENT_FACILITY_TYPES.includes(b.type)).reduce((sum, b) => sum + Object.values(b.storage).reduce((a, n) => a + n, 0), 0);
     const reserveUnits = getCapitalReserveCount(PLAYER_ID);
-    els.force.textContent = `${activeUnits} active · ${storedUnits} stored${reserveUnits ? ` · ${reserveUnits} reserve` : ''}`;
+    els.force.textContent = `${activeUnits}/${limits.military} deployed`;
+    els.force.title = `${storedUnits} stored · ${reserveUnits} reserve · generated units excluded`;
+    const cap = document.getElementById('capitalCapacityValue');
+    if (cap) cap.textContent = `C${getCapitalLevel(PLAYER_ID)} · ${getBuildingCapacityUsed(PLAYER_ID)}/${limits.buildings} BLDG · ${getProjectsUsed(PLAYER_ID)}/${limits.projects} PROJ`;
     els.status.textContent = !player.alive ? 'DEFEATED' : game.paused ? 'PAUSED' : 'OPERATIONAL';
     els.pauseButton.textContent = game.paused ? '▶' : 'Ⅱ';
     refreshBuildButtons();

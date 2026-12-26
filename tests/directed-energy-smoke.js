@@ -23,7 +23,7 @@ function nearly(a,b,eps=1e-5,msg=''){ assert(Math.abs(a-b)<=eps, `${msg} expecte
   assert.deepEqual([
     d.BUILDINGS.energyGenerator.cost,d.BUILDINGS.energyGenerator.hp,
     d.DIRECTED_ENERGY_BALANCE.generatorBaseRange,d.DIRECTED_ENERGY_BALANCE.generatorBasePower
-  ],[1000,750,600,100]);
+  ],[1000,600,600,100]);
   assert.equal(d.getFragmentedZoneStats(0).radius,100);
   assert.equal(d.getBurningZoneStats(0).damageRate,0.05);
   assert.equal(d.getBurningZoneStats(0).maxDps,100);

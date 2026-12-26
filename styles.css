@@ -1200,3 +1200,6 @@ kbd { min-width: 26px; padding: 4px 7px; border: 1px solid rgba(255,255,255,.18)
 #agendaProgress { font-weight:bold; color:#80e9c6; }
 #agendaAnnouncement { color:#ffc879; }
 #agendaMode { background:#10252a; color:#e1ede9; padding:10px; border:1px solid #67f0cc66; }
+
+/* Balance V1 project indicators */
+.build-cost small{display:block;font-size:10px;color:var(--muted);text-align:right}.project-fill{background:#ffc36c!important}#capitalCapacityValue{font-size:clamp(10px,1vw,14px);white-space:nowrap}#statusValue{color:var(--muted);font-size:10px}

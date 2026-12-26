@@ -18,7 +18,7 @@
   }
 
   function getPlayerDeploymentFacilities() {
-    return game.buildings.filter(b => b.alive && b.playerId === PLAYER_ID && DEPLOYMENT_FACILITY_TYPES.includes(b.type));
+    return game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === PLAYER_ID && DEPLOYMENT_FACILITY_TYPES.includes(b.type));
   }
 
   function getDeploymentCategoryForFacility(facility) {
@@ -92,7 +92,7 @@
   }
 
   function getChosenBase() {
-    return game.buildings.find(b => b.id === game.chosenBaseId && b.alive && b.playerId === PLAYER_ID && DEPLOYMENT_FACILITY_TYPES.includes(b.type)) || null;
+    return game.buildings.find(b => b.id === game.chosenBaseId && isOperationalBuilding(b) && b.playerId === PLAYER_ID && DEPLOYMENT_FACILITY_TYPES.includes(b.type)) || null;
   }
 
   function getSelectedMannedAircraftCount() {
@@ -337,14 +337,16 @@
 
   function updateAttackSummary() {
     const context=getDeploymentContext();
-    const selected=Object.values(game.attackAmounts).reduce((a,n)=>a+(Number(n)||0),0);
+    const selected=getDeploymentTypesForCategory(context.category).reduce((a,type)=>a+Math.max(0,Math.floor(Number(game.attackAmounts[type])||0)),0);
     let escorts=0;
     if (context.category==='air' && game.bringUnmannedEscorts) {
       const manned=getSelectedMannedAircraftCount(), ready=context.facilities.reduce((sum,b)=>sum+getAirbaseReadyWingmanCount(b),0);
       escorts=manned>0?Math.min(ready,manned*game.escortsPerAircraft,getLoyalWingmanSortieCap(PLAYER_ID)):0;
     }
-    const total=selected+escorts, capacity=Math.max(0,MAX_ENTITIES-entityCount());
-    els.attackSummary.textContent=`${selected} primary units${escorts?` + ${escorts} escorts`:''} · ${capacity} active slots available`;
+    const selectedTypes=getDeploymentTypesForCategory(context.category);
+    const committed=getDeploymentCommitment(context.facilities,game.attackAmounts,selectedTypes);
+    const total=committed+escorts, capacity=Math.min(getMilitaryCapacityAvailable(PLAYER_ID), Math.max(0,MAX_ENTITIES-entityCount()));
+    els.attackSummary.textContent=`${selected} primary units${escorts?` + ${escorts} escorts`:''}${Number.isFinite(committed)&&committed>selected?` + ${committed-selected} passengers`:''} · ${capacity} active slots available`;
     els.confirmAttack.disabled=selected<=0||total>capacity;
   }
 
@@ -393,7 +395,7 @@
         if(isTransport){unit.transportMissionX=game.attackTarget.x;unit.transportMissionY=game.attackTarget.y;}
         unit.hasOrder=true;if(game.focusedDeployment)applyFocusedMission(unit,game.attackTarget.x,game.attackTarget.y); launched++;
       } else {
-        for(const passenger of record.cargoRecords||[]){passenger.lifecycleState=LIFECYCLE_STATES.STORED;restoreStoredUnit(source,passenger);}record.cargoRecords=[];restoreStoredUnit(source,record);
+        if (!restoreStoredUnit(source,record)) addToCapitalReserve(PLAYER_ID,record,'militaryBase');
       }
       spawnIndex++;
     }
@@ -472,6 +474,9 @@
     if(!requested)return;
     let requestedEscorts=0;
     if(context.category==='air'&&game.bringUnmannedEscorts){const ready=context.facilities.reduce((s,b)=>s+getAirbaseReadyWingmanCount(b),0);requestedEscorts=Math.min(ready,getSelectedMannedAircraftCount()*game.escortsPerAircraft,getLoyalWingmanSortieCap(PLAYER_ID));}
+    const composition=Object.fromEntries(deployTypes.map(type=>[type,clamp(Math.floor(Number(game.attackAmounts[type])||0),0,getDeploymentAvailable(type,context))]));
+    const commitment=getDeploymentCommitment(context.facilities,composition,deployTypes);
+    if(commitment+requestedEscorts>getMilitaryCapacityAvailable(PLAYER_ID)){notify('Military capacity reached — reduce the force or upgrade Capital.','warning');return false;}
     if(requested+requestedEscorts>MAX_ENTITIES-entityCount()){notify('Deployment exceeds the 1000-entity active limit.','warning');return;}
 
     if(context.category==='drone') deployDroneContext(context);

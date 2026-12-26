@@ -67,8 +67,27 @@
   const FIXED_DT = 1 / 30;
   const MAX_STEPS_PER_FRAME = 3;
   const CAPITAL_INCOME_PER_MINUTE = 100;
+  // Balance & Progression V1: the current capital level selects all three caps.
+  const CAPITAL_LEVELS = Object.freeze([
+    null,
+    Object.freeze({ buildings: 10, military: 30, projects: 2, cost: 0, seconds: 0 }),
+    Object.freeze({ buildings: 20, military: 75, projects: 3, cost: 750, seconds: 45 }),
+    Object.freeze({ buildings: 35, military: 150, projects: 4, cost: 2000, seconds: 90 }),
+    Object.freeze({ buildings: 50, military: 225, projects: 5, cost: 5000, seconds: 120 }),
+    Object.freeze({ buildings: 65, military: 300, projects: 6, cost: 9000, seconds: 180 })
+  ]);
+  const SETTLEMENT_UPGRADES = Object.freeze({
+    city: Object.freeze({ income: 25, cost: 50, seconds: 10 }),
+    megacity: Object.freeze({ income: 50, cost: 150, seconds: 15 })
+  });
+  const SETTLEMENT_MAX_LEVEL = 5;
+  // Explicit approved times take priority over the remaining-structure HP rule.
+  const BUILD_TIME_OVERRIDES = Object.freeze({
+    city: 10, megacity: 25, militaryBase: 20, airbase: 30,
+    machineGun: 15, cannon: 20, mortar: 25, hive: 25, airDefense: 30
+  });
   const AIRBASE_BASE_AIRCRAFT_CAP = 7;
-  const BOMBER_TURNAROUND_SECONDS = 15;
+  const BOMBER_TURNAROUND_SECONDS = 25;
   const BOMBER_DAMAGED_HP_THRESHOLD = 0.60;
   const BOMBER_DAMAGED_SPEED_MULTIPLIER = 0.65;
   const ARMORED_BASE_DAMAGE_REDUCTION = 0.20;
@@ -112,9 +131,9 @@
 
   const ADVANCED_ENGINEERING_BALANCE = Object.freeze({
     complexCost: 850,
-    complexHp: 2200,
+    complexHp: 1000,
     researchCenterCost: 1200,
-    researchCenterHp: 1850,
+    researchCenterHp: 750,
     engineerCost: 250,
     engineerHp: 500,
     engineerSpeed: 96,
@@ -137,7 +156,7 @@
 
   const DRONE_WARFARE_BALANCE = Object.freeze({
     droneHubCost: 800,
-    droneHubHp: 2000,
+    droneHubHp: 900,
     droneHubRadius: 37,
     loiteringCost: 5,
     loiteringHp: 15,
@@ -170,7 +189,7 @@
 
   const COMMAND_AUTOMATION_BALANCE = Object.freeze({
     coordinationCenterCost: 1500,
-    coordinationCenterHp: 2800,
+    coordinationCenterHp: 1100,
     coordinationCenterRadius: 40,
     focusedArrivalRadius: 150,
     transportAssaultRadius: 200,
@@ -183,7 +202,7 @@
 
   const MISSILE_BATTERY_BALANCE = Object.freeze({
     launchSiteCost: 2000,
-    launchSiteHp: 1000,
+    launchSiteHp: 900,
     launchSiteRadius: 42,
     baseSilos: 4,
     baseStorage: 4,
@@ -204,7 +223,7 @@
 
   const DIRECTED_ENERGY_BALANCE = Object.freeze({
     generatorCost: 1000,
-    generatorHp: 750,
+    generatorHp: 600,
     generatorRadius: 34,
     generatorBaseRange: 600,
     generatorBasePower: 100,
@@ -221,7 +240,7 @@
     orbitalOuterStartDamage: 500,
 
     nodeCost: 500,
-    nodeHp: 600,
+    nodeHp: 450,
     nodeRadius: 16,
     nodePower: 25,
     nodeDensityContribution: 25,
@@ -268,7 +287,7 @@
 
   const ELECTRONIC_WARFARE_BALANCE = Object.freeze({
     stationCost: 1500,
-    stationHp: 600,
+    stationHp: 500,
     stationRadius: 32,
     baseAngleDeg: 15,
     baseFrequency: 0.66,
@@ -332,7 +351,7 @@
   const BUILDINGS = {
     militaryBase: {
       name: 'Military Base', icon: '◆', category: 'utility', cost: 200,
-      hp: 1800, radius: 34, description: 'Trains and stores combat units.'
+      hp: 750, radius: 34, description: 'Trains and stores combat units.'
     },
     superiorMobilizationComplex: {
       name: 'Superior Mobilization Complex', shortName: 'Mobilization Complex', icon: '⬢', category: 'utility', cost: ADVANCED_INFANTRY_BALANCE.complexCost,
@@ -352,7 +371,7 @@
     },
     militaryCommand: {
       name: 'Military Command Center', shortName: 'Command Center', icon: '✦', category: 'utility', cost: 500,
-      hp: 2400, radius: 42, description: 'One per player. Unlocks faster training, quick controls, convoy presets, and Scheduled Deployment design.'
+      hp: 1100, radius: 42, description: 'One per player. Unlocks faster training, quick controls, convoy presets, and Scheduled Deployment design.'
     },
     advancedCoordinationCenter: {
       name: 'Advanced Coordination Center', shortName: 'Coordination Center', icon: '◎', category: 'utility', cost: COMMAND_AUTOMATION_BALANCE.coordinationCenterCost,
@@ -362,7 +381,7 @@
     },
     airbase: {
       name: 'Airbase', icon: '✈', category: 'utility', cost: 500,
-      hp: 1750, radius: 40, description: 'Maintains reusable aircraft and Loyal Wingman escorts for air operations.'
+      hp: 1000, radius: 40, description: 'Maintains reusable aircraft and Loyal Wingman escorts for air operations.'
     },
     droneHub: {
       name: 'Drone Hub', icon: '◇', category: 'utility', cost: DRONE_WARFARE_BALANCE.droneHubCost,
@@ -420,30 +439,30 @@
     },
     fortress: {
       name: 'Fortress', icon: '⬟', category: 'utility', cost: 1000,
-      hp: 1500, radius: 45, buildRange: 340, range: 440,
+      hp: 1600, radius: 45, buildRange: 340, range: 440,
       description: 'Can be established anywhere by 10 garrison troops. Extends a local construction zone.'
     },
     city: {
-      name: 'City', icon: '▥', category: 'utility', cost: 200,
-      hp: 1100, radius: 29, income: 100, description: '$100 income per minute.'
+      name: 'City', icon: '▥', category: 'utility', cost: 100,
+      hp: 500, radius: 29, income: 100, description: '$100 base income per minute.'
     },
     megacity: {
-      name: 'Megacity', icon: '▦', category: 'utility', cost: 400,
-      hp: 1900, radius: 39, income: 250, description: '$250 income per minute.'
+      name: 'Megacity', icon: '▦', category: 'utility', cost: 450,
+      hp: 1000, radius: 39, income: 150, description: '$150 base income per minute.'
     },
     machineGun: {
-      name: 'Machine Gun Turret', shortName: 'MG Turret', icon: '⌁', category: 'defense', cost: 180,
-      hp: 850, radius: 21, range: 275, cooldown: 0.15, damage: 16, projectileSpeed: 900,
+      name: 'Machine Gun Turret', shortName: 'MG Turret', icon: '⌁', category: 'defense', cost: 120,
+      hp: 850, radius: 20, range: 250, cooldown: 0.15, damage: 7, projectileSpeed: 900,
       description: 'Rapid fire, medium range.'
     },
     cannon: {
-      name: 'Cannon Turret', icon: '◉', category: 'defense', cost: 220,
-      hp: 1050, radius: 24, range: 450, cooldown: 1.35, damage: 95, aoe: 58, projectileSpeed: 650,
+      name: 'Cannon Turret', icon: '◉', category: 'defense', cost: 180,
+      hp: 1000, radius: 24, range: 400, cooldown: 1.35, damage: 95, aoe: 58, projectileSpeed: 650,
       description: 'Long range, high damage and splash.'
     },
     mortar: {
-      name: 'Mortar Turret', icon: '⌒', category: 'defense', cost: 300,
-      hp: 900, radius: 23, range: 580, minRange: 95, cooldown: 3.25, damage: 82, aoe: 105,
+      name: 'Mortar Turret', icon: '⌒', category: 'defense', cost: 220,
+      hp: 900, radius: 23, range: 450, minRange: 150, cooldown: 3.25, damage: 82, aoe: 105,
       statusEffect: { id: 'stunned', duration: 2 },
       description: 'Massive splash and 2-second stun.'
     },
@@ -453,13 +472,13 @@
       description: 'Hidden, one-use high-damage blast.'
     },
     hive: {
-      name: 'Hive Turret', icon: '⬡', category: 'defense', cost: 350,
-      hp: 1300, radius: 28, range: 690,
+      name: 'Hive Turret', icon: '⬡', category: 'defense', cost: 240,
+      hp: 1300, radius: 28, range: 500,
       description: 'Dispatches squads of 3 autonomous hunters.'
     },
     airDefense: {
-      name: 'Air-Defense Tower', shortName: 'Air Defense', icon: '⌁', category: 'defense', cost: 300,
-      hp: 1000, radius: 24, range: 650, missileDamage: 175, missileSpeed: 330, missileLife: 6,
+      name: 'Air-Defense Tower', shortName: 'Air Defense', icon: '⌁', category: 'defense', cost: 450,
+      hp: 1000, radius: 24, range: 650, missileDamage: 200, missileSpeed: 330, missileLife: 6,
       description: 'Launches pairs of homing missiles against hostile aircraft.'
     },
     capital: {
@@ -472,24 +491,24 @@
 
   const UNITS = {
     basic: {
-      name: 'Basic Soldier', cost: 10, hp: 100, damage: 13, range: 95, speed: 76,
-      cooldown: 0.62, radius: 6, trainTime: 1.1, projectileSpeed: 760,
+      name: 'Basic Soldier', cost: 25, hp: 100, damage: 13, range: 95, speed: 30,
+      cooldown: 0.62, radius: 6, trainTime: 5, projectileSpeed: 760,
       description: 'Standard combat infantry.'
     },
     elite: {
-      name: 'Elite Soldier', cost: 18, hp: 175, damage: 22, range: 112, speed: 80,
-      cooldown: 0.58, radius: 7, trainTime: 1.55, projectileSpeed: 800,
+      name: 'Elite Soldier', cost: 55, hp: 175, damage: 22, range: 112, speed: 50,
+      cooldown: 0.58, radius: 7, trainTime: 9, projectileSpeed: 800,
       description: 'Stronger infantry with better durability.'
     },
     tank: {
-      name: 'Tank', cost: 50, hp: 680, damage: 62, range: 185, speed: 48,
-      cooldown: 1.15, radius: 15, trainTime: 3.15, projectileSpeed: 620, aoe: 28,
+      name: 'Tank', cost: 160, hp: 750, damage: 62, range: 185, speed: 60,
+      cooldown: 1.15, radius: 15, trainTime: 20, projectileSpeed: 620, aoe: 28,
       damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
       description: 'Very high HP, armored protection, and heavy direct fire.'
     },
     spg: {
-      name: 'SPG', cost: 40, hp: 310, damage: 90, range: 370, minRange: 75, speed: 41,
-      cooldown: 2.25, radius: 13, trainTime: 2.75, projectileSpeed: 480, aoe: 75,
+      name: 'SPG', cost: 140, hp: 310, damage: 90, range: 420, minRange: 120, speed: 45,
+      cooldown: 2.25, radius: 13, trainTime: 18, projectileSpeed: 480, aoe: 75,
       damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
       description: 'Long-range armored mobile artillery with splash.'
     },
@@ -542,10 +561,10 @@
       description: 'Autonomous high-durability field engineer that repairs damaged friendly buildings.'
     },
     bomber: {
-      name: 'Bomber', cost: 100, hp: 350, damage: 0, range: 0, speed: 255,
-      cooldown: 0, radius: 12, trainTime: 5.2, projectileSpeed: 0,
+      name: 'Bomber', cost: 350, hp: 350, damage: 0, range: 0, speed: 255,
+      cooldown: 0, radius: 12, trainTime: 30, projectileSpeed: 0,
       bombDamage: 650, bombAoe: 175,
-      description: 'Fast strike aircraft. Two AA missile hits destroy it; damaged aircraft lose speed and must turn around at an Airbase.'
+      description: 'Fast strike aircraft. Two base AA missile hits destroy it; damaged aircraft lose speed and must turn around at an Airbase.'
     },
     superFighter: {
       name: 'Super Fighter Jet', cost: AIR_DOMINANCE_BALANCE.fighterCost, hp: AIR_DOMINANCE_BALANCE.fighterHp,

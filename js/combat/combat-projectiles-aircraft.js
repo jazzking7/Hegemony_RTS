@@ -893,7 +893,7 @@
 
   function updateBuildingCombat(dt) {
     for (const b of game.buildings) {
-      if (!b.alive) continue;
+      if (!isOperationalBuilding(b)) continue;
       b.cooldown = Math.max(0, b.cooldown - dt);
 
       if (b.type === 'landmine') {
@@ -935,7 +935,7 @@
     let best = null;
     let bestD2 = Infinity;
     for (const b of game.buildings) {
-      if (!b.alive || b.playerId !== unit.playerId || b.type !== 'airbase') continue;
+      if (!isOperationalBuilding(b) || b.playerId !== unit.playerId || b.type !== 'airbase') continue;
       // A bomber may always return to its already-reserved home slot. To transfer
       // to a different Airbase, that base must genuinely have an open airframe slot.
       const reservedHere = unit.homeAirbaseId === b.id;
@@ -953,7 +953,7 @@
 
     if (unit.airMissionState === 'returning' || unit.airMissionState === 'waitingForBase') {
       let base = findEntityById(unit.homeAirbaseId);
-      if (!base?.alive || base.type !== 'airbase' || base.playerId !== unit.playerId) {
+      if (!isOperationalBuilding(base) || base.type !== 'airbase' || base.playerId !== unit.playerId) {
         base = findClosestFriendlyAirbase(unit);
         unit.homeAirbaseId = base?.id || null;
       }
@@ -1216,7 +1216,7 @@
     }
 
     let base = findEntityById(unit.homeAirbaseId);
-    if (!base?.alive || base.type !== 'airbase' || base.playerId !== unit.playerId) {
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || base.playerId !== unit.playerId) {
       base = findClosestFriendlyAirbase(unit);
       unit.homeAirbaseId = base?.id || null;
     }
@@ -1419,7 +1419,7 @@
     if (unit.cargoRecords?.length && unit.hp / Math.max(1, unit.maxHp) < 0.40) dropParatroopers(unit, true);
 
     let base = findEntityById(unit.homeAirbaseId);
-    if (!base?.alive || base.type !== 'airbase' || base.playerId !== unit.playerId) {
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || base.playerId !== unit.playerId) {
       base = findClosestFriendlyAirbase(unit);
       unit.homeAirbaseId = base?.id || null;
     }

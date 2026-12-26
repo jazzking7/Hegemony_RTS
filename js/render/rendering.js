@@ -449,6 +449,7 @@
 
     ctx.save();
     ctx.translate(b.x, b.y);
+    if (!isOperationalBuilding(b) && b.type !== 'fortress') ctx.globalAlpha = 0.55;
 
     if (selected) {
       const pulse = 1 + Math.sin(game.time * 5) * 0.08;
@@ -459,7 +460,16 @@
       ctx.stroke();
     }
 
-    if (b.type === 'capital') {
+    if (!isOperationalBuilding(b) && b.type !== 'fortress') {
+      ctx.fillStyle = dark; ctx.strokeStyle = color;
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 2;
+      ctx.strokeRect(-b.radius, -b.radius, b.radius*2, b.radius*2);
+      ctx.fillRect(-b.radius, -b.radius, b.radius*2, b.radius*2);
+      ctx.setLineDash([]); ctx.fillStyle = color;
+      ctx.font = `bold ${Math.max(13,b.radius*0.75)}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(def.icon, 0, 0);
+    } else if (b.type === 'capital') {
       ctx.rotate(Math.PI / 4);
       ctx.fillStyle = dark;
       ctx.strokeStyle = color;
@@ -811,6 +821,17 @@
 
     ctx.restore();
     drawHealthBar(b);
+    if (b.levelUpgrade || (b.type !== 'fortress' && !isOperationalBuilding(b))) {
+      const project = getProjectDisplay(b);
+      ctx.save();
+      const w = b.radius * 2;
+      const y = b.y - b.radius - 17;
+      ctx.fillStyle = '#15222c';
+      ctx.fillRect(b.x - w/2, y, w, 5);
+      ctx.fillStyle = '#ffc36c';
+      ctx.fillRect(b.x - w/2, y, w * project.fraction, 5);
+      ctx.restore();
+    }
   }
 
   function drawUnit(u) {

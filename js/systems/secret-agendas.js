@@ -134,7 +134,7 @@ function receiveAgendaWorld(packet) {
   const uiStructure=()=>JSON.stringify([
     [...game.players[LOCAL_PLAYER_ID]?.research.completed || []],
     game.players[LOCAL_PLAYER_ID]?.research.active.map(r=>r.id),
-    game.buildings.filter(b=>b.alive && b.playerId===LOCAL_PLAYER_ID).map(b=>[b.id,b.level,b.onsiteUpgradeLevel])
+    game.buildings.filter(b=>b.alive && b.playerId===LOCAL_PLAYER_ID).map(b=>[b.id,b.level,b.onsiteUpgradeLevel,b.constructionState,b.levelUpgrade?.targetLevel])
   ]);
   const oldStructure=uiStructure();
   captureNetworkRenderState();

@@ -109,7 +109,7 @@ console.log('PASS EW strategic-missile rules: no Jamming slow, permanent forward
   d.rebuildSpatialHashes();d.updateAirDefenseTower(tower);assert(d.game.projectiles.some(p=>p.kind==='aaMissile'&&p.targetProjectileId===missile.id));
   for(let i=0;i<180;i++){d.game.time+=1/30;d.updateProjectiles(1/30);if(missile.alive===false)break;}
   assert.equal(missile.alive,false,'AA must be able to intercept strategic missiles');
-  assert.equal(d.BUILDINGS.airDefense.missileDamage,175);
+  assert.equal(d.BUILDINGS.airDefense.missileDamage,200);
 }
 console.log('PASS Air Defense acquires and intercepts strategic missiles with doctrine fuse');
 

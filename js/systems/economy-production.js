@@ -22,7 +22,7 @@
 
   function updateTraining(dt) {
     for (const base of game.buildings) {
-      if (!base.alive || (base.type !== 'militaryBase' && base.type !== 'superiorMobilizationComplex' && base.type !== 'airbase' && base.type !== 'advancedEngineeringComplex' && base.type !== 'droneHub')) continue;
+      if (!isOperationalBuilding(base) || (base.type !== 'militaryBase' && base.type !== 'superiorMobilizationComplex' && base.type !== 'airbase' && base.type !== 'advancedEngineeringComplex' && base.type !== 'droneHub')) continue;
       if (base.type === 'airbase') {
         serviceParatrooperReloads(base);
         syncAirbaseStoredCount(base);
@@ -103,7 +103,7 @@
   }
 
   function setHiveMode(hive, mode, options = {}) {
-    if (!hive?.alive || hive.type !== 'hive' || (hive.playerId !== PLAYER_ID && !options.allowAI)) return false;
+    if (!isOperationalBuilding(hive) || hive.type !== 'hive' || (hive.playerId !== PLAYER_ID && !options.allowAI)) return false;
     if (mode === 'searchDestroy' && !hasResearchCapability(hive.playerId, 'hiveSearchDestroyMode')) return false;
     const next = mode === 'searchDestroy' ? 'searchDestroy' : 'ugv';
     if (hive.hiveMode === next) return true;
@@ -123,7 +123,7 @@
   }
 
   function spawnHiveDroneWave(hive) {
-    if (!hive?.alive || hive.type !== 'hive' || entityCount() > MAX_ENTITIES - DRONE_WARFARE_BALANCE.hiveDroneWaveSize) return 0;
+    if (!isOperationalBuilding(hive) || hive.type !== 'hive' || entityCount() > MAX_ENTITIES - DRONE_WARFARE_BALANCE.hiveDroneWaveSize) return 0;
     const enemy = findClosestEnemy(hive, getEntityStat(hive, 'range', BUILDINGS.hive.range), true);
     let spawned = 0;
     for (let i = 0; i < DRONE_WARFARE_BALANCE.hiveDroneWaveSize; i++) {
@@ -154,7 +154,7 @@
 
   function updateHives(dt) {
     for (const hive of game.buildings) {
-      if (!hive.alive || hive.type !== 'hive') continue;
+      if (!isOperationalBuilding(hive) || hive.type !== 'hive') continue;
       hive.hiveChildren = hive.hiveChildren.filter(id => game.entityById.get(id)?.alive);
 
       if (hive.hiveMode === 'searchDestroy' && hasResearchCapability(hive.playerId, 'hiveSearchDestroyMode')) {

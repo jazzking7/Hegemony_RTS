@@ -59,7 +59,7 @@
   };
 
   function isGroundMilitaryFacility(facility) {
-    return !!facility?.alive && (facility.type === 'militaryBase' || facility.type === 'superiorMobilizationComplex');
+    return isOperationalBuilding(facility) && (facility.type === 'militaryBase' || facility.type === 'superiorMobilizationComplex');
   }
 
   function makePlayer(id, name, isAI) {
@@ -246,14 +246,14 @@
   }
 
   function getGroundFacilityStorageCapacity(base) {
-    if (!base?.alive) return 0;
+    if (!isOperationalBuilding(base)) return 0;
     if (base.type === 'militaryBase') return MILITARY_BASE_STORAGE_CAPACITY;
     if (base.type === 'superiorMobilizationComplex') return ADVANCED_INFANTRY_BALANCE.complexStorageCapacity;
     return 0;
   }
 
   function getGroundFacilityStoredCount(base) {
-    if (!base?.alive || !['militaryBase','superiorMobilizationComplex'].includes(base.type)) return 0;
+    if (!isOperationalBuilding(base) || !['militaryBase','superiorMobilizationComplex'].includes(base.type)) return 0;
     base.storedUnits ||= [];
     return base.storedUnits.reduce((sum, record) => sum + (record?.lifecycleState === LIFECYCLE_STATES.STORED ? 1 : 0), 0);
   }
@@ -263,7 +263,7 @@
   }
 
   function storeUnitRecord(base, record) {
-    if (!base?.alive || !['militaryBase','superiorMobilizationComplex'].includes(base.type) || !record || !GROUND_UNIT_TYPES.includes(record.type) || record.playerId !== base.playerId) return false;
+    if (!isOperationalBuilding(base) || !['militaryBase','superiorMobilizationComplex'].includes(base.type) || !record || !GROUND_UNIT_TYPES.includes(record.type) || record.playerId !== base.playerId) return false;
     if (base.type === 'superiorMobilizationComplex' && !INFANTRY_UNIT_TYPES.includes(record.type)) return false;
     if (getGroundFacilityAvailableStorage(base) <= 0) return false;
     base.storedUnits ||= [];
@@ -280,7 +280,7 @@
   }
 
   function takeStoredUnit(base, type, variantId = null) {
-    if (!base?.alive || !['militaryBase','superiorMobilizationComplex'].includes(base.type)) return null;
+    if (!isOperationalBuilding(base) || !['militaryBase','superiorMobilizationComplex'].includes(base.type)) return null;
     base.storedUnits ||= [];
     const index = base.storedUnits.findIndex(record => record?.type === type && record.lifecycleState === LIFECYCLE_STATES.STORED && (variantId == null ? !record.variantId : String(record.variantId) === String(variantId)));
     if (index < 0) return null;
@@ -298,7 +298,7 @@
   }
 
   function getDroneHubCapacity(hub, type) {
-    if (!hub?.alive || hub.type !== 'droneHub') return 0;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub') return 0;
     const multiplier = getDroneStorageMultiplier(hub.playerId);
     const base = type === 'loiteringMunition' ? DRONE_WARFARE_BALANCE.hubLoiteringCapacity
       : type === 'loyalWingman' ? DRONE_WARFARE_BALANCE.hubWingmanCapacity : 0;
@@ -318,24 +318,24 @@
   }
 
   function getDroneHubStoredCount(hub, type) {
-    if (!hub?.alive || hub.type !== 'droneHub') return 0;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub') return 0;
     syncDroneHubCounts(hub);
     return hub.storage[type] || 0;
   }
 
   function getDroneHubQueuedCount(hub, type) {
-    if (!hub?.alive || hub.type !== 'droneHub') return 0;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub') return 0;
     return (hub.queue || []).reduce((sum, queuedType) => sum + (queuedType === type ? 1 : 0), 0);
   }
 
   function getAirbaseWingmanCapacity(base) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     const aircraftCapacity = getAirbaseAircraftCapacity(base.playerId);
     return Math.floor(aircraftCapacity * DRONE_WARFARE_BALANCE.airbaseWingmanCapacityPerAircraft * getDroneStorageMultiplier(base.playerId));
   }
 
   function getAirbaseActiveWingmanCount(base) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     let count = 0;
     for (const unit of game.units) if (unit.alive && unit.type === 'loyalWingman' && unit.homeAirbaseId === base.id) count++;
     return count;
@@ -351,19 +351,19 @@
   }
 
   function getAirbaseReadyWingmanCount(base) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     syncAirbaseWingmen(base);
     return (base.loyalWingmanBay || []).reduce((sum, record) => sum + ((record.readyAt || 0) <= game.time ? 1 : 0), 0);
   }
 
   function getAirbaseCoolingWingmanCount(base) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     syncAirbaseWingmen(base);
     return (base.loyalWingmanBay || []).reduce((sum, record) => sum + ((record.readyAt || 0) > game.time ? 1 : 0), 0);
   }
 
   function getAirbaseWingmanCommitment(base) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     return (base.loyalWingmanBay?.length || 0) + getAirbaseActiveWingmanCount(base);
   }
 
@@ -372,7 +372,7 @@
   }
 
   function storeDroneAtHub(hub, record, readyAt = 0) {
-    if (!hub?.alive || hub.type !== 'droneHub' || !record || !DRONE_UNIT_TYPES.includes(record.type) || record.playerId !== hub.playerId) return false;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub' || !record || !DRONE_UNIT_TYPES.includes(record.type) || record.playerId !== hub.playerId) return false;
     hub.droneBay ||= [];
     if (getDroneHubStoredCount(hub, record.type) >= getDroneHubCapacity(hub, record.type)) return false;
     record.lifecycleState = readyAt > game.time ? LIFECYCLE_STATES.TURNAROUND : LIFECYCLE_STATES.STORED;
@@ -384,7 +384,7 @@
   }
 
   function takeStoredDrone(hub, type) {
-    if (!hub?.alive || hub.type !== 'droneHub') return null;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub') return null;
     hub.droneBay ||= [];
     const index = hub.droneBay.findIndex(record => record?.type === type && (record.readyAt || 0) <= game.time);
     if (index < 0) return null;
@@ -394,7 +394,7 @@
   }
 
   function storeWingmanAtAirbase(base, record, readyAt = 0) {
-    if (!base?.alive || base.type !== 'airbase' || !record || record.type !== 'loyalWingman' || record.playerId !== base.playerId) return false;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || !record || record.type !== 'loyalWingman' || record.playerId !== base.playerId) return false;
     if (getAirbaseAvailableWingmanSlots(base) <= 0) return false;
     base.loyalWingmanBay ||= [];
     record.lifecycleState = readyAt > game.time ? LIFECYCLE_STATES.TURNAROUND : LIFECYCLE_STATES.STORED;
@@ -406,7 +406,7 @@
   }
 
   function takeReadyWingman(base) {
-    if (!base?.alive || base.type !== 'airbase') return null;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return null;
     base.loyalWingmanBay ||= [];
     const index = base.loyalWingmanBay.findIndex(record => (record.readyAt || 0) <= game.time);
     if (index < 0) return null;
@@ -417,13 +417,13 @@
 
   function findWingmanStorageAirbase(playerId, excludeId = null) {
     return game.buildings
-      .filter(b => b.alive && b.playerId === playerId && b.type === 'airbase' && b.id !== excludeId && getAirbaseAvailableWingmanSlots(b) > 0)
+      .filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'airbase' && b.id !== excludeId && getAirbaseAvailableWingmanSlots(b) > 0)
       .sort((a, b) => a.id - b.id)[0] || null;
   }
 
   function findWingmanStorageHub(playerId) {
     return game.buildings
-      .filter(b => b.alive && b.playerId === playerId && b.type === 'droneHub' && getDroneHubStoredCount(b, 'loyalWingman') < getDroneHubCapacity(b, 'loyalWingman'))
+      .filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'droneHub' && getDroneHubStoredCount(b, 'loyalWingman') < getDroneHubCapacity(b, 'loyalWingman'))
       .sort((a, b) => a.id - b.id)[0] || null;
   }
 
@@ -432,17 +432,17 @@
     if (airbase && storeWingmanAtAirbase(airbase, record, 0)) return true;
     if (storeDroneAtHub(originHub, record, 0)) return true;
     const alternateHub = game.buildings
-      .filter(b => b.alive && b.playerId === originHub.playerId && b.type === 'droneHub' && b.id !== originHub.id && getDroneHubStoredCount(b, 'loyalWingman') < getDroneHubCapacity(b, 'loyalWingman'))
+      .filter(b => isOperationalBuilding(b) && b.playerId === originHub.playerId && b.type === 'droneHub' && b.id !== originHub.id && getDroneHubStoredCount(b, 'loyalWingman') < getDroneHubCapacity(b, 'loyalWingman'))
       .sort((a, b) => a.id - b.id)[0] || null;
     return alternateHub ? storeDroneAtHub(alternateHub, record, 0) : false;
   }
 
   function redistributeLoyalWingmen(playerId) {
-    const airbases = game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'airbase');
+    const airbases = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'airbase');
     if (!airbases.length) return 0;
     let moved = 0;
     for (const hub of game.buildings) {
-      if (!hub.alive || hub.playerId !== playerId || hub.type !== 'droneHub') continue;
+      if (!isOperationalBuilding(hub) || hub.playerId !== playerId || hub.type !== 'droneHub') continue;
       hub.droneBay ||= [];
       for (let i = hub.droneBay.length - 1; i >= 0; i--) {
         const record = hub.droneBay[i];
@@ -485,24 +485,24 @@
   }
 
   function getEngineeringComplexCapacity(complex) {
-    if (!complex?.alive || complex.type !== 'advancedEngineeringComplex') return 0;
+    if (!isOperationalBuilding(complex) || complex.type !== 'advancedEngineeringComplex') return 0;
     return Math.max(0, Math.floor(getEntityStat(complex, 'engineerCapacity', ADVANCED_ENGINEERING_BALANCE.engineerBaseCapacity)));
   }
 
   function getEngineeringComplexActiveCount(complex) {
-    if (!complex?.alive || complex.type !== 'advancedEngineeringComplex') return 0;
+    if (!isOperationalBuilding(complex) || complex.type !== 'advancedEngineeringComplex') return 0;
     let count = 0;
     for (const unit of game.units) if (unit.alive && unit.type === 'advancedEngineer' && unit.homeComplexId === complex.id) count++;
     return count;
   }
 
   function getEngineeringComplexCommitment(complex) {
-    if (!complex?.alive || complex.type !== 'advancedEngineeringComplex') return 0;
+    if (!isOperationalBuilding(complex) || complex.type !== 'advancedEngineeringComplex') return 0;
     return (complex.engineerBay?.length || 0) + getEngineeringComplexActiveCount(complex) + (complex.queue || []).filter(type => type === 'advancedEngineer').length;
   }
 
   function storeEngineerRecord(complex, record, readyAt = 0) {
-    if (!complex?.alive || complex.type !== 'advancedEngineeringComplex' || !record || record.type !== 'advancedEngineer' || record.playerId !== complex.playerId) return false;
+    if (!isOperationalBuilding(complex) || complex.type !== 'advancedEngineeringComplex' || !record || record.type !== 'advancedEngineer' || record.playerId !== complex.playerId) return false;
     if (getEngineeringComplexCommitment(complex) >= getEngineeringComplexCapacity(complex)) return false;
     complex.engineerBay ||= [];
     record.lifecycleState = (readyAt || 0) > game.time ? LIFECYCLE_STATES.TURNAROUND : LIFECYCLE_STATES.STORED;
@@ -521,8 +521,8 @@
     for (const record of player.capitalReserve) {
       const required = reserveFacilityTypeForRecord(record);
       const facilities = required === 'infantryNetwork'
-        ? game.buildings.filter(b => b.alive && b.playerId === playerId && (b.type === 'militaryBase' || b.type === 'superiorMobilizationComplex'))
-        : game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === required);
+        ? game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && (b.type === 'militaryBase' || b.type === 'superiorMobilizationComplex'))
+        : game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === required);
       if (preferredFacility?.alive && preferredFacility.playerId === playerId && (preferredFacility.type === required || (required === 'infantryNetwork' && ['militaryBase','superiorMobilizationComplex'].includes(preferredFacility.type)))) {
         const idx = facilities.indexOf(preferredFacility);
         if (idx > 0) { facilities.splice(idx, 1); facilities.unshift(preferredFacility); }
@@ -546,8 +546,8 @@
         const target = facilities.find(hub => getDroneHubStoredCount(hub, record.type) < getDroneHubCapacity(hub, record.type));
         if (target) moved = storeDroneAtHub(target, record, record.readyAt || 0);
       } else if (required === 'droneNetwork') {
-        const airbase = game.buildings.find(b => b.alive && b.playerId === playerId && b.type === 'airbase' && getAirbaseAvailableWingmanSlots(b) > 0);
-        const hub = game.buildings.find(b => b.alive && b.playerId === playerId && b.type === 'droneHub' && getDroneHubStoredCount(b, 'loyalWingman') < getDroneHubCapacity(b, 'loyalWingman'));
+        const airbase = game.buildings.find(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'airbase' && getAirbaseAvailableWingmanSlots(b) > 0);
+        const hub = game.buildings.find(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'droneHub' && getDroneHubStoredCount(b, 'loyalWingman') < getDroneHubCapacity(b, 'loyalWingman'));
         if (airbase) moved = storeWingmanAtAirbase(airbase, record, record.readyAt || 0);
         else if (hub) moved = storeDroneAtHub(hub, record, record.readyAt || 0);
       } else if (required === 'advancedEngineeringComplex') {
@@ -640,10 +640,16 @@
     game.buildings.push(building);
     game.entityById.set(building.id, building);
     game.liveEntityCount++;
-    registerBuildingPlayerModifiers(building);
     navGrid.markDirty();
     game.buildingGridDirty = true;
     if (type === 'capital') game.players[playerId].capital = building;
+    if (isOperationalBuilding(building)) activateCompletedBuilding(building);
+    return building;
+  }
+
+  function activateCompletedBuilding(building) {
+    const { type, playerId } = building;
+    registerBuildingPlayerModifiers(building);
     // A newly available compatible facility can reactivate units/airframes that
     // were evacuated to the Capital Reserve by voluntary structure removal.
     if (type === 'militaryBase' || type === 'superiorMobilizationComplex' || type === 'airbase' || type === 'advancedEngineeringComplex' || type === 'droneHub') recoverCapitalReserve(playerId, building);
@@ -654,6 +660,9 @@
 
   function createUnit(type, playerId, x, y, options = {}) {
     if (game.liveEntityCount >= MAX_ENTITIES) return null;
+    if (!UNITS[type] || !game.players[playerId]?.alive) return null;
+    if (!isAutomaticallyGeneratedUnit(type, options) &&
+        1 + countCargoCommitment(options.cargoRecords) > getMilitaryCapacityAvailable(playerId)) return null;
     const def = UNITS[type];
     const initialMaxHp = getDefinitionPlayerStat(playerId, 'unit', type, 'hp', def.hp);
     const unit = {

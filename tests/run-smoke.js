@@ -1,6 +1,7 @@
 const { spawnSync } = require('node:child_process');
 
 const smokeTests = [
+  'progression-v1.js',
   'advanced-infantry-smoke.js',
   'ai-macro-map-smoke.js',
   'build-menu-organization-smoke.js',

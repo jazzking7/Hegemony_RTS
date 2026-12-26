@@ -515,6 +515,18 @@
       updateResearchProgressUI,
       openResearchModal,
       checkPlacement,
-      upgradeSettlement
+      upgradeSettlement,
+      upgradeCapital,
+      getCapitalLevel,
+      getCapitalLimits,
+      getBuildingConstructionTime,
+      getBuildingCapacityUsed,
+      getMilitaryCapacityUsed,
+      getMilitaryCapacityAvailable,
+      getProjectsUsed,
+      isOperationalBuilding,
+      canStartLevelUpgrade,
+      updateProgression,
+      getDeploymentCommitment
     };
   }

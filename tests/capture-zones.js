@@ -116,14 +116,14 @@ console.log('PASS capture pause/reset, uninterrupted invasion grace, fresh recap
   const region = g.captureRegions[0];
   for (const zone of region.zones) { zone.ownerId = 0; zone.contested = false; }
   c.rebuildCaptureIncome();
-  assert.equal(g.captureIncome[0], region.zones.length * 300);
+  assert.equal(g.captureIncome[0], region.zones.length * 225);
   const money = g.players[0].money;
   c.updateEconomy(60);
-  assert(Math.abs(g.players[0].money - money - baseIncome - region.zones.length*300) < 1e-6);
+  assert(Math.abs(g.players[0].money - money - baseIncome - region.zones.length*225) < 1e-6);
   z.contested = true; c.rebuildCaptureIncome();
   assert.equal(g.captureIncome[0], (region.zones.length - 1) * 200, 'Contesting one zone removes that income and the complete region bonus');
   z.contested = false; z.abandoned = 59; c.rebuildCaptureIncome();
-  assert.equal(g.captureIncome[0], region.zones.length * 300, 'Vacancy grace keeps zone and region income');
+  assert.equal(g.captureIncome[0], region.zones.length * 225, 'Vacancy grace keeps zone and region income');
   g.selected = z; c.renderSelectionPanel(); c.refreshSelectionPanelLiveState();
   assert(c.document.getElementById('selectionContent').innerHTML.includes('DEPLOY TO THIS ZONE'));
   assert.doesNotThrow(() => c.draw(), 'Drawing a selected zone must not assume it is a building');

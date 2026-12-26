@@ -60,7 +60,7 @@
   }
 
   function ensureEnergyBuildingState(building) {
-    if (!building?.alive) return;
+    if (!isOperationalBuilding(building)) return;
     if (building.type === 'energyGenerator') {
       const max = getGeneratorMaxPower(building.playerId);
       if (!Number.isFinite(building.energyOutputSet)) building.energyOutputSet = max;
@@ -144,7 +144,7 @@
     const rate = getGeneratorPowerCostRate(playerId);
     let output = 0;
     for (const generator of game.buildings) {
-      if (!generator.alive || generator.playerId !== playerId || generator.type !== 'energyGenerator') continue;
+      if (!isOperationalBuilding(generator) || generator.playerId !== playerId || generator.type !== 'energyGenerator') continue;
       ensureEnergyBuildingState(generator);
       output += clamp(generator.energyOutputSet || 0, 0, getGeneratorMaxPower(playerId));
     }
@@ -152,13 +152,13 @@
   }
 
   function setGeneratorOutput(generator, value) {
-    if (!generator?.alive || generator.type !== 'energyGenerator') return false;
+    if (!isOperationalBuilding(generator) || generator.type !== 'energyGenerator') return false;
     generator.energyOutputSet = clamp(Number(value) || 0, 0, getGeneratorMaxPower(generator.playerId));
     return true;
   }
 
   function toggleEnergyNode(node) {
-    if (!node?.alive || node.type !== 'energyFieldNode') return false;
+    if (!isOperationalBuilding(node) || node.type !== 'energyFieldNode') return false;
     node.energyNodeOn = node.energyNodeOn === false;
     if (!node.energyNodeOn) node.energyPowered = false;
     game.energyFieldRevision++;
@@ -170,7 +170,7 @@
   }
 
   function buildGeneratorNetworks(playerId) {
-    const generators = game.buildings.filter(b => b.alive && b.playerId === playerId && b.type === 'energyGenerator');
+    const generators = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'energyGenerator');
     generators.forEach(ensureEnergyBuildingState);
     const remaining = new Set(generators.map(g => g.id));
     const byId = new Map(generators.map(g => [g.id, g]));
@@ -200,7 +200,7 @@
   function updateEnergyPowerNetworks(dt) {
     ensureDirectedEnergyRuntimeState();
     for (const building of game.buildings) {
-      if (!building.alive) continue;
+      if (!isOperationalBuilding(building)) continue;
       if (building.type === 'energyGenerator' || ENERGY_CONSUMER_TYPES.includes(building.type)) ensureEnergyBuildingState(building);
       if (ENERGY_CONSUMER_TYPES.includes(building.type)) { building.energyPowered = false; building.energyNetworkId = null; building.energyNetworkSupply = 0; building.energyNetworkDemand = 0; building.energyNetworkUsed = 0; }
       if (building.type === 'energyGenerator') { building.energyNetworkId = null; building.energyNetworkSupply = 0; building.energyNetworkDemand = 0; building.energyNetworkUsed = 0; }
@@ -232,7 +232,7 @@
         }
       }
 
-      const consumers = game.buildings.filter(b => b.alive && b.playerId === player.id && ENERGY_CONSUMER_TYPES.includes(b.type));
+      const consumers = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && ENERGY_CONSUMER_TYPES.includes(b.type));
       for (const consumer of consumers) {
         const demand = getEnergyConsumerDemand(consumer);
         if (demand <= 0) continue;
@@ -334,7 +334,7 @@
       const caps = getEnergyFieldCaps(player.id);
       signatureParts.push(`p${player.id}:${caps.attack}:${caps.reduction}:${caps.density}`);
       for (const node of game.buildings) {
-        if (!node.alive || node.playerId !== player.id || node.type !== 'energyFieldNode') continue;
+        if (!isOperationalBuilding(node) || node.playerId !== player.id || node.type !== 'energyFieldNode') continue;
         signatureParts.push(`${node.id}:${node.x.toFixed(2)}:${node.y.toFixed(2)}:${node.energyNodeOn === false ? 0 : 1}:${node.energyPowered ? 1 : 0}`);
       }
     }
@@ -344,7 +344,7 @@
     const fields = [];
     for (const player of game.players) {
       if (!player?.alive) continue;
-      const nodes = game.buildings.filter(b => b.alive && b.playerId === player.id && b.type === 'energyFieldNode' && b.energyNodeOn !== false && b.energyPowered);
+      const nodes = game.buildings.filter(b => isOperationalBuilding(b) && b.playerId === player.id && b.type === 'energyFieldNode' && b.energyNodeOn !== false && b.energyPowered);
       if (nodes.length < 3) continue;
       const allTriangles = delaunayTriangles(nodes);
       const maxEdge = DIRECTED_ENERGY_BALANCE.nodeConnectionRadius;
@@ -413,7 +413,7 @@
   }
 
   function getEnergyFieldSummaryForNode(node) {
-    if (!node?.alive || node.type !== 'energyFieldNode') return null;
+    if (!isOperationalBuilding(node) || node.type !== 'energyFieldNode') return null;
     const fields = game.energyFields.filter(field => field.playerId === node.playerId && field.nodeIds.includes(node.id));
     if (!fields.length) return null;
     return fields.reduce((best, field) => !best || field.density > best.density ? field : best, null);
@@ -496,7 +496,7 @@
   }
 
   function beginOrbitalEnergyAiming(system) {
-    if (!system?.alive || system.playerId !== PLAYER_ID || system.type !== 'orbitalBeamSystem') return {ok:false,reason:'Orbital Beam unavailable.'};
+    if (!isOperationalBuilding(system) || system.playerId !== PLAYER_ID || system.type !== 'orbitalBeamSystem') return {ok:false,reason:'Orbital Beam unavailable.'};
     ensureEnergyBuildingState(system);
     const stats = getOrbitalBeamStats(system.playerId);
     if (!system.energyPowered) return {ok:false,reason:'Orbital Beam is offline due to insufficient power.'};
@@ -528,7 +528,7 @@
   }
 
   function fireOrbitalBeamSystemAt(system, x, y) {
-    if (!system?.alive || system.type !== 'orbitalBeamSystem') return {ok:false,reason:'Orbital Beam unavailable.'};
+    if (!isOperationalBuilding(system) || system.type !== 'orbitalBeamSystem') return {ok:false,reason:'Orbital Beam unavailable.'};
     const stats = getOrbitalBeamStats(system.playerId);
     if (!system.energyPowered) return {ok:false,reason:'Orbital Beam lost power.'};
     if ((system.energyCharge || 0) + 1e-6 < stats.rechargeTime) return {ok:false,reason:'Orbital Beam is not charged.'};
@@ -556,7 +556,7 @@
     const hud = document.getElementById('energyAimHud');
     if (!hud) return;
     const system = game.entityById.get(game.energyAimingSystemId);
-    if (!system?.alive) { hud.classList.add('hidden'); return; }
+    if (!isOperationalBuilding(system)) { hud.classList.add('hidden'); return; }
     const stats = getOrbitalBeamStats(system.playerId);
     const info = document.getElementById('energyAimInfo');
     const confirm = document.getElementById('energyAimConfirm');
@@ -576,7 +576,7 @@
     updateEnergyPowerNetworks(dt);
     rebuildEnergyFields();
     for (const building of game.buildings) {
-      if (!building.alive) continue;
+      if (!isOperationalBuilding(building)) continue;
       if (building.type === 'orbitalBeamSystem') updateOrbitalBeamSystem(building,dt);
       else if (building.type === 'deathRayTower') updateDeathRayTower(building,dt);
     }

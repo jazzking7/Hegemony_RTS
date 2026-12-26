@@ -312,7 +312,7 @@
     let room = 0;
     let queued = 0;
     for (const building of game.buildings) {
-      if (!building.alive || building.playerId !== playerId) continue;
+      if (!isOperationalBuilding(building) || building.playerId !== playerId) continue;
       if (building.type === 'airbase') room += getAirbaseAvailableWingmanSlots(building);
       else if (building.type === 'droneHub') {
         room += Math.max(0, getDroneHubCapacity(building, 'loyalWingman') - getDroneHubStoredCount(building, 'loyalWingman'));
@@ -477,7 +477,7 @@
       slots: CAPITAL_RESEARCH_SLOTS
     }];
     for (const building of game.buildings) {
-      if (!building.alive || building.playerId !== playerId || building.type !== 'researchCenter') continue;
+      if (!isOperationalBuilding(building) || building.playerId !== playerId || building.type !== 'researchCenter') continue;
       providers.push({
         id: `researchCenter:${building.id}`,
         type: 'researchCenter',
@@ -817,7 +817,7 @@
 
   function canApplyBuildingOnsiteUpgrade(building, options = {}) {
     const player = building ? game.players[building.playerId] : null;
-    if (!building?.alive || building.kind !== 'building' || !player?.alive || building.type === 'capital') return { ok: false, reason: 'OU unavailable' };
+    if (!isOperationalBuilding(building) || building.kind !== 'building' || !player?.alive || building.type === 'capital') return { ok: false, reason: 'OU unavailable' };
     if (building.ouReservedBy && building.ouReservedBy !== options.engineerId) return { ok: false, reason: 'OU already in progress' };
     const level = getOnsiteUpgradeLevel(building);
     const ceiling = getOnsiteUpgradeCeiling(building.playerId);
@@ -893,7 +893,7 @@
 
   function registerBuildingPlayerModifiers(building) {
     const modifiers = BUILDING_PLAYER_MODIFIERS[building?.type];
-    if (!building?.alive || !modifiers?.length) return;
+    if (!isOperationalBuilding(building) || !modifiers?.length) return;
     const player = game.players[building.playerId];
     if (player) setModifierSource(player, `building:${building.id}`, modifiers);
   }

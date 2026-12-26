@@ -81,7 +81,7 @@
       button.innerHTML = `
         <span class="build-icon">${def.icon}</span>
         <span class="build-copy"><strong>${def.name}</strong><span>${def.description}</span></span>
-        <span class="build-cost">$${def.cost}</span>`;
+        <span class="build-cost">$${def.cost}<small>${type === 'fortress' ? 'CREW' : getBuildingConstructionTime(type) + 's'}</small></span>`;
       button.addEventListener('click', () => setBuildMode(game.buildMode === type ? null : type));
       group.items.appendChild(button);
       group.types.push(type);
@@ -111,10 +111,13 @@
 
   function refreshBuildButtons() {
     const player = game.players[PLAYER_ID];
+    const limits = getCapitalLimits(PLAYER_ID);
+    const buildingsFull = getBuildingCapacityUsed(PLAYER_ID) >= limits.buildings;
+    const projectsFull = getProjectsUsed(PLAYER_ID) >= limits.projects;
     for (const [type, button] of buildMenuButtons) {
       const def = BUILDINGS[type];
       const commandLimitReached = type === 'militaryCommand' && player && game.buildings.some(b => b.alive && b.playerId === PLAYER_ID && b.type === 'militaryCommand');
-      const fortressCrewUnavailable = type === 'fortress' && player && getStoredGroundUnitCount(PLAYER_ID) < 10 && getAvailableAdvancedEngineerCount(PLAYER_ID) < 1;
+      const fortressCrewUnavailable = type === 'fortress' && player && (getStoredGroundUnitCount(PLAYER_ID) < 10 || getMilitaryCapacityAvailable(PLAYER_ID) < 10) && getAvailableAdvancedEngineerCount(PLAYER_ID) < 1;
       const coordinationLimitReached = type === 'advancedCoordinationCenter' && player && game.buildings.filter(b => b.alive && b.playerId === PLAYER_ID && b.type === 'advancedCoordinationCenter').length >= getAdvancedCoordinationCenterLimit(PLAYER_ID);
       const missileSiteLimitReached = type === 'missileLaunchSite' && player && game.buildings.filter(b => b.alive && b.playerId === PLAYER_ID && b.type === 'missileLaunchSite').length >= getMissileLaunchSiteLimit(PLAYER_ID);
       const orbitalLimitReached = type === 'orbitalBeamSystem' && player && game.buildings.filter(b => b.alive && b.playerId === PLAYER_ID && b.type === 'orbitalBeamSystem').length >= getOrbitalBeamStats(PLAYER_ID).cap;
@@ -124,7 +127,8 @@
       // Locked buildings are intentionally absent from the construction menu,
       // rather than displayed as disabled spoilers for future doctrine content.
       button.hidden = researchLocked;
-      button.disabled = !player || !player.alive || player.money < def.cost || entityCount() >= MAX_ENTITIES || commandLimitReached || coordinationLimitReached || missileSiteLimitReached || orbitalLimitReached || researchCenterLimitReached || fortressCrewUnavailable;
+      button.disabled = !player || !player.alive || player.money < def.cost || buildingsFull || projectsFull || entityCount() >= MAX_ENTITIES || commandLimitReached || coordinationLimitReached || missileSiteLimitReached || orbitalLimitReached || researchCenterLimitReached || fortressCrewUnavailable;
+      button.title = buildingsFull ? 'Building capacity reached — upgrade Capital' : projectsFull ? 'All construction slots occupied' : '';
       button.classList.toggle('active', !researchLocked && game.buildMode === type);
     }
 
@@ -164,7 +168,7 @@
   }
 
   function hasCommandCenter(playerId) {
-    return game.buildings.some(b => b.alive && b.playerId === playerId && b.type === 'militaryCommand');
+    return game.buildings.some(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'militaryCommand');
   }
 
   function getTrainingMultiplier(playerId, unitType = null) {
@@ -193,7 +197,7 @@
     let total = 0;
     for (const unit of game.units) if (unit.alive && unit.playerId === playerId && unit.type === 'advancedEngineer') total++;
     for (const complex of game.buildings) {
-      if (!complex.alive || complex.playerId !== playerId || complex.type !== 'advancedEngineeringComplex') continue;
+      if (!isOperationalBuilding(complex) || complex.playerId !== playerId || complex.type !== 'advancedEngineeringComplex') continue;
       total += (complex.engineerBay || []).filter(record => (record.readyAt || 0) <= game.time).length;
     }
     return total;
@@ -547,6 +551,9 @@
     if (!e?.alive || !els.selectionContent) return;
     if (e.kind === 'captureZone') { refreshCaptureZonePanel(e); return; }
     const root = els.selectionContent;
+    const marker = root.querySelector('[data-progression-state]');
+    if (marker && marker.dataset.progressionState !== getProgressionPanelKey(e)) { renderSelectionPanel(); return; }
+    refreshProgressionPanel(e, root);
 
     // Values that change continuously should be updated in-place. Never replace
     // the selected panel merely because money, HP, or progress changed.
@@ -555,12 +562,14 @@
     const hpText = root.querySelector('[data-live-selection-hp]');
     if (hpText) hpText.textContent = `${Math.ceil(e.hp)} / ${e.maxHp}`;
 
+    if (!isOperationalBuilding(e)) return;
     if (e.playerId === PLAYER_ID) {
       const player = game.players[PLAYER_ID];
       const upgrade = root.querySelector('[data-action="upgrade"]');
       if (upgrade && (e.type === 'city' || e.type === 'megacity')) {
         const level = e.level || 1;
-        upgrade.disabled = level >= 5 || player.money + 1e-9 < getUpgradeCost(e);
+        const check=canStartLevelUpgrade(e);
+        upgrade.disabled = !check.ok; upgrade.title=check.reason || '';
       }
 
       root.querySelectorAll('[data-train]').forEach(button => {
@@ -621,17 +630,32 @@
     const hpPercent = clamp((e.hp / e.maxHp) * 100, 0, 100);
     let html = `
       <div class="stat-block">
-        <div class="stat-head"><strong>${def.name}</strong><span>${(e.type === 'city' || e.type === 'megacity') ? `LEVEL ${e.level || 1} / 5` : (e.type === 'fortress' && e.constructionState !== 'operational' ? 'UNDER CONSTRUCTION' : 'OPERATIONAL')}</span></div>
+        <div class="stat-head"><strong>${def.name}</strong><span>${(e.type === 'city' || e.type === 'megacity') ? `LEVEL ${e.level || 1} / 5` : (!isOperationalBuilding(e) ? 'UNDER CONSTRUCTION' : e.type === 'capital' ? 'C' + getCapitalLevel(e.playerId) : 'OPERATIONAL')}</span></div>
         <div class="health-track"><div class="health-fill" data-live-selection-hp-fill style="width:${hpPercent}%"></div></div>
         <div class="stat-row"><span>Integrity</span><strong data-live-selection-hp>${Math.ceil(e.hp)} / ${e.maxHp}</strong></div>
         <div class="stat-row"><span>Owner</span><strong style="color:${player.color}">${player.name}</strong></div>
       </div>`;
+
+    html += `<span hidden data-progression-state="${getProgressionPanelKey(e)}"></span>`;
+    if (e.type !== 'fortress' && !isOperationalBuilding(e)) {
+      html += renderProjectProgress(e);
+      if (e.playerId === PLAYER_ID) html += '<button class="action-button remove-structure" data-action="remove-structure">REMOVE CONSTRUCTION SITE</button>';
+      els.selectionContent.innerHTML = html;
+      els.selectionContent.querySelector('[data-action="remove-structure"]')?.addEventListener('click', () => removeOwnedBuilding(e));
+      renderedEditorEntityId = null;
+      return;
+    }
 
     if (e.type === 'capital') {
       const researchSlots = getResearchSlotCount(e.playerId);
       const activeResearch = player.research?.active?.length || 0;
       const reserveCount = getCapitalReserveCount(e.playerId);
       html += `<div class="stat-block"><div class="stat-row"><span>Construction radius</span><strong>${BUILDINGS.capital.buildRange}</strong></div><div class="stat-row"><span>Strategic status</span><strong>CRITICAL</strong></div><div class="stat-row"><span>Research slots</span><strong>${activeResearch} / ${researchSlots}</strong></div><div class="stat-row"><span>Capital reserve</span><strong>${reserveCount} INACTIVE</strong></div></div>`;
+      const limits = getCapitalLimits(e.playerId);
+      const next = CAPITAL_LEVELS[getCapitalLevel(e.playerId) + 1];
+      html += `<div class="stat-block"><div class="stat-row"><span>Building capacity</span><strong data-cap-buildings>${getBuildingCapacityUsed(e.playerId)} / ${limits.buildings}</strong></div><div class="stat-row"><span>Military capacity</span><strong data-cap-military>${getMilitaryCapacityUsed(e.playerId)} / ${limits.military}</strong></div><div class="stat-row"><span>Construction projects</span><strong data-cap-projects>${getProjectsUsed(e.playerId)} / ${limits.projects}</strong></div></div>`;
+      if (e.levelUpgrade) html += renderProjectProgress(e);
+      else if (e.playerId === PLAYER_ID && next) html += `<button class="action-button" data-action="capital-upgrade" ${canStartLevelUpgrade(e).ok ? '' : 'disabled'}><span class="action-line"><span>UPGRADE TO C${getCapitalLevel(e.playerId)+1}</span><span>${moneyText(next.cost)} · ${next.seconds}s</span></span><small>${next.buildings} buildings · ${next.military} troops · ${next.projects} projects</small></button>`;
       if (e.playerId === PLAYER_ID) {
         html += `<button class="action-button" data-action="research"><span class="action-line"><span>OPEN RESEARCH</span><span>DR / SR</span></span><small>Manage Doctrine and Specialized Research from the Capital.</small></button>`;
       }
@@ -645,17 +669,18 @@
       const level = e.level || 1;
       const currentIncome = getBuildingIncome(e);
       const upgradeCost = getUpgradeCost(e);
-      const nextIncome = level < 5 ? BUILDINGS[e.type].income * Math.pow(1.5, level) : currentIncome;
+      const nextIncome = level < 5 ? currentIncome + SETTLEMENT_UPGRADES[e.type].income : currentIncome;
       html += `
         <div class="stat-block">
           <div class="stat-row"><span>Income</span><strong>${moneyText(currentIncome)}/min</strong></div>
-          <div class="stat-row"><span>Upgrade effect</span><strong>+50% income</strong></div>
+          <div class="stat-row"><span>Upgrade effect</span><strong>+$${SETTLEMENT_UPGRADES[e.type].income}/min</strong></div>
           ${level < 5 ? `<div class="stat-row"><span>Next level</span><strong>${moneyText(nextIncome)}/min</strong></div>` : '<div class="stat-row"><span>Upgrade status</span><strong>MAX LEVEL</strong></div>'}
         </div>`;
-      if (e.playerId === PLAYER_ID) {
-        html += `<button class="action-button economy-upgrade" data-action="upgrade" ${(level >= 5 || game.players[PLAYER_ID].money < upgradeCost) ? 'disabled' : ''}>
+      if (e.levelUpgrade) html += renderProjectProgress(e);
+      else if (e.playerId === PLAYER_ID) {
+        html += `<button class="action-button economy-upgrade" data-action="upgrade" ${!canStartLevelUpgrade(e).ok ? 'disabled' : ''}>
           <span class="action-line"><span>${level >= 5 ? 'MAXIMUM LEVEL' : 'UPGRADE ECONOMY'}</span><span>${level >= 5 ? '—' : moneyText(upgradeCost)}</span></span>
-          <small>${level >= 5 ? 'This settlement is fully upgraded.' : 'Increase this settlement\'s income by 50%.'}</small>
+          <small>${level >= 5 ? 'This settlement is fully upgraded.' : 'Construction project · ' + SETTLEMENT_UPGRADES[e.type].seconds + 's · +$' + SETTLEMENT_UPGRADES[e.type].income + '/min'}</small>
         </button>`;
       }
     }
@@ -851,7 +876,7 @@
         const percent = Math.round(clamp((e.constructionProgress || 0) / 20, 0, 1) * 100);
         const conventionalText = e.allowGarrisonConstruction === false ? 'NOT REQUIRED' : `${arrived} / 10`;
         const status = workingEngineers > 0 ? `${workingEngineers} ENGINEER${workingEngineers===1?'':'S'} BUILDING` : (e.allowGarrisonConstruction === false ? 'WAITING FOR ENGINEER' : builders.length < 10 ? 'WAITING FOR INFANTRY' : 'FORTIFYING');
-        html += `<div class="stat-block"><div class="stat-row"><span>Construction</span><strong>${percent}%</strong></div><div class="stat-row"><span>Infantry builders</span><strong>${conventionalText}</strong></div><div class="stat-row"><span>Advanced Engineers</span><strong>${workingEngineers} · +${workingEngineers * 2}%/s</strong></div><div class="stat-row"><span>Status</span><strong>${status}</strong></div></div>`;
+        html += `<div class="stat-block"><div class="stat-row"><span>Construction</span><strong data-fort-progress>${percent}%</strong></div><div class="stat-row"><span>Infantry builders</span><strong data-fort-infantry>${conventionalText}</strong></div><div class="stat-row"><span>Advanced Engineers</span><strong data-fort-engineers>${workingEngineers} · +${workingEngineers * 2}%/s</strong></div><div class="stat-row"><span>Status</span><strong data-fort-status>${status}</strong></div></div>`;
       } else {
         html += `<div class="stat-block"><div class="stat-row"><span>Garrison</span><strong>${activeGarrison} / 10</strong></div><div class="stat-row"><span>Defense patrol radius</span><strong>${Math.round(getEntityStat(e, 'range', BUILDINGS.fortress.range))}</strong></div><div class="stat-row"><span>Construction radius</span><strong>${BUILDINGS.fortress.buildRange}</strong></div></div>`;
       }
@@ -953,13 +978,15 @@
       const primaryEffect = isCombatBuilding(e)
         ? `+${(ADVANCED_ENGINEERING_BALANCE.ouBaseDamageGain * effectScale * 100).toFixed(0)}% BASE DAMAGE / LEVEL`
         : `+${(ADVANCED_ENGINEERING_BALANCE.ouBaseHpGain * effectScale * 100).toFixed(0)}% BASE MAX HP / LEVEL`;
-      html += `<div class="ou-summary"><div class="stat-row"><span>Onsite Upgrade</span><strong>${ouLevel} / ${ouCeiling}</strong></div><div class="stat-row"><span>Per-level effect</span><strong>${primaryEffect}</strong></div><div class="stat-row"><span>Health recovery</span><strong>${(getOnsiteUpgradeRecoveryRate(e.playerId) * 100).toFixed(1).replace('.0','')}% PRE-UPGRADE MAX HP</strong></div></div>`;
-      html += `<button class="action-button" data-action="onsite-upgrade" ${ouCheck.ok ? '' : 'disabled'}><span class="action-line"><span>${ouLevel >= ouCeiling ? 'OU MAXIMUM' : 'PERFORM ONSITE UPGRADE'}</span><span>${ouCost ? moneyText(ouCost) : '—'}</span></span><small>${ouCheck.ok ? primaryEffect : ouCheck.reason}</small></button>`;
+      if (isOperationalBuilding(e)) html += `<div class="ou-summary"><div class="stat-row"><span>Onsite Upgrade</span><strong>${ouLevel} / ${ouCeiling}</strong></div><div class="stat-row"><span>Per-level effect</span><strong>${primaryEffect}</strong></div><div class="stat-row"><span>Health recovery</span><strong>${(getOnsiteUpgradeRecoveryRate(e.playerId) * 100).toFixed(1).replace('.0','')}% PRE-UPGRADE MAX HP</strong></div></div>`;
+      if (isOperationalBuilding(e)) html += `<button class="action-button" data-action="onsite-upgrade" ${ouCheck.ok ? '' : 'disabled'}><span class="action-line"><span>${ouLevel >= ouCeiling ? 'OU MAXIMUM' : 'PERFORM ONSITE UPGRADE'}</span><span>${ouCost ? moneyText(ouCost) : '—'}</span></span><small>${ouCheck.ok ? primaryEffect : ouCheck.reason}</small></button>`;
       const structureRefundRate = getStructureRemovalRefundRate(e.playerId);
       html += `<button class="action-button remove-structure" data-action="remove-structure"><span class="action-line"><span>REMOVE STRUCTURE</span><span>${structureRefundRate > 0 ? `${Math.round(structureRefundRate * 100)}% INVESTMENT REFUND` : 'NO STRUCTURE REFUND'}</span></span><small>Contents evacuate · unfinished training refunded.</small></button>`;
     }
 
     els.selectionContent.innerHTML = html;
+    const capitalUpgrade = els.selectionContent.querySelector('[data-action="capital-upgrade"]');
+    capitalUpgrade?.addEventListener('click', () => upgradeCapital(e));
     const upgrade = els.selectionContent.querySelector('[data-action="upgrade"]');
     if (upgrade) upgrade.addEventListener('click', () => upgradeSettlement(e));
     const research = els.selectionContent.querySelector('[data-action="research"]');
@@ -1182,19 +1209,19 @@
   }
 
   function setEngineerDesiredCount(complex, value) {
-    if (!complex?.alive) return false;
+    if (!isOperationalBuilding(complex)) return false;
     complex.engineerDesiredCount = clamp(Math.floor(Number(value) || 0), 0, getEngineeringComplexCapacity(complex));
     return true;
   }
 
   function setEngineerAutoOUEnabled(complex, enabled) {
-    if (!complex?.alive) return false;
+    if (!isOperationalBuilding(complex)) return false;
     complex.engineerAutoOUEnabled = !!enabled;
     return true;
   }
 
   function setEngineerOUPriority(complex, priority) {
-    if (!complex?.alive) return false;
+    if (!isOperationalBuilding(complex)) return false;
     complex.engineerOUPriority = priority === 'functional' ? 'functional' : 'defense';
     return true;
   }
@@ -1212,7 +1239,7 @@
   }
 
   function tryReloadParatrooperRecord(base, record) {
-    if (!base?.alive || base.type !== 'airbase' || !record || record.type !== 'paratrooperPlane' || !record.reloadPending) return false;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || !record || record.type !== 'paratrooperPlane' || !record.reloadPending) return false;
     const composition = normalizeParatrooperComposition(base.playerId, record.configuration?.passengerComposition);
     const desired = INFANTRY_UNIT_TYPES.reduce((sum, type) => sum + (composition[type] || 0), 0);
     if (desired <= 0) { record.reloadPending = false; record.cargoRecords = []; return true; }
@@ -1226,7 +1253,7 @@
   }
 
   function serviceParatrooperReloads(base) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     let loaded = 0;
     for (const record of base.bomberBay || []) {
       if (record.type === 'paratrooperPlane' && record.reloadPending && tryReloadParatrooperRecord(base, record)) loaded++;
@@ -1243,17 +1270,17 @@
   }
 
   function getAirbaseReadyCount(base, type = null) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     return (base.bomberBay || []).reduce((sum, aircraft) => sum + ((!type || aircraft.type === type) && isAircraftRecordReady(aircraft) ? 1 : 0), 0);
   }
 
   function getAirbaseCoolingCount(base, type = null) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     return (base.bomberBay || []).reduce((sum, aircraft) => sum + ((!type || aircraft.type === type) && !isAircraftRecordReady(aircraft) ? 1 : 0), 0);
   }
 
   function getAirbaseNextReadySeconds(base, type = null) {
-    if (!base?.alive || base.type !== 'airbase') return Infinity;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return Infinity;
     let next = Infinity;
     for (const aircraft of base.bomberBay || []) {
       if (type && aircraft.type !== type) continue;
@@ -1265,7 +1292,7 @@
   }
 
   function getAirbaseAssignedActiveCount(base, type = null) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     let count = 0;
     for (const unit of game.units) {
       if (unit.alive && MANNED_AIRCRAFT_TYPES.includes(unit.type) && (!type || unit.type === type) && unit.homeAirbaseId === base.id) count++;
@@ -1274,14 +1301,14 @@
   }
 
   function getAirbaseQueuedAircraftCount(base, type = null) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     let count = 0;
     for (const queuedType of base.queue || []) if (MANNED_AIRCRAFT_TYPES.includes(queuedType) && (!type || queuedType === type)) count++;
     return count;
   }
 
   function getAirbaseAircraftCommitment(base) {
-    if (!base?.alive || base.type !== 'airbase') return 0;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase') return 0;
     return (base.bomberBay?.length || 0) + getAirbaseQueuedAircraftCount(base) + getAirbaseAssignedActiveCount(base);
   }
 
@@ -1289,7 +1316,7 @@
   function getAirbaseBomberCommitment(base) { return getAirbaseAircraftCommitment(base); }
 
   function getAirbaseAvailableSlots(base) {
-    return Math.max(0, getAirbaseAircraftCapacity(base?.playerId) - getAirbaseAircraftCommitment(base));
+    return isOperationalBuilding(base) ? Math.max(0, getAirbaseAircraftCapacity(base.playerId) - getAirbaseAircraftCommitment(base)) : 0;
   }
 
   function syncAirbaseStoredCount(base) {
@@ -1303,7 +1330,7 @@
   }
 
   function takeReadyAircraft(base, type) {
-    if (!base?.alive || base.type !== 'airbase' || !MANNED_AIRCRAFT_TYPES.includes(type)) return null;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || !MANNED_AIRCRAFT_TYPES.includes(type)) return null;
     base.bomberBay ||= [];
     const index = base.bomberBay.findIndex(aircraft => aircraft.type === type && isAircraftRecordReady(aircraft));
     if (index < 0) return null;
@@ -1316,7 +1343,7 @@
   function takeReadyBomber(base) { return takeReadyAircraft(base, 'bomber'); }
 
   function storeLandedAircraft(base, unit, deployedSoldiers = 0) {
-    if (!base?.alive || base.type !== 'airbase' || !unit?.alive || !MANNED_AIRCRAFT_TYPES.includes(unit.type)) return false;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || !unit?.alive || !MANNED_AIRCRAFT_TYPES.includes(unit.type)) return false;
     base.bomberBay ||= [];
     const record = recordFromUnit(unit, LIFECYCLE_STATES.TURNAROUND, {
       readyAt: game.time + getAircraftTurnaroundSeconds(unit.playerId, unit.type, deployedSoldiers) * consumeAutomationTurnaroundMultiplier(unit),
@@ -1336,7 +1363,7 @@
     let best = null;
     let bestD2 = Infinity;
     for (const base of game.buildings) {
-      if (!base.alive || base.playerId !== unit.playerId || base.type !== 'airbase') continue;
+      if (!isOperationalBuilding(base) || base.playerId !== unit.playerId || base.type !== 'airbase') continue;
       const reservedHere = unit.homeAirbaseId === base.id;
       if (!reservedHere && getAirbaseAvailableWingmanSlots(base) <= 0) continue;
       const d2 = distSq(unit, base);
@@ -1346,7 +1373,7 @@
   }
 
   function storeLandedWingman(base, unit) {
-    if (!base?.alive || base.type !== 'airbase' || !unit?.alive || unit.type !== 'loyalWingman') return false;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || !unit?.alive || unit.type !== 'loyalWingman') return false;
     base.loyalWingmanBay ||= [];
     const record = recordFromUnit(unit, LIFECYCLE_STATES.TURNAROUND, {
       readyAt: game.time + getAircraftTurnaroundSeconds(unit.playerId, 'loyalWingman', 0) * consumeAutomationTurnaroundMultiplier(unit),
@@ -1360,7 +1387,7 @@
   }
 
   function storeLandedWingmanAtHub(hub, unit) {
-    if (!hub?.alive || hub.type !== 'droneHub' || !unit?.alive || unit.type !== 'loyalWingman') return false;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub' || !unit?.alive || unit.type !== 'loyalWingman') return false;
     const record = recordFromUnit(unit, LIFECYCLE_STATES.TURNAROUND, {
       readyAt: game.time + getAircraftTurnaroundSeconds(unit.playerId, 'loyalWingman', 0),
       originFacilityType: 'droneHub'
@@ -1371,7 +1398,7 @@
   }
 
   function launchLoyalWingmanEscort(base, record, master, escortIndex, escortCount) {
-    if (!base?.alive || base.type !== 'airbase' || !record || !master?.alive) return null;
+    if (!isOperationalBuilding(base) || base.type !== 'airbase' || !record || !master?.alive) return null;
     const a = (escortIndex / Math.max(1, escortCount)) * Math.PI * 2;
     const wingman = createUnit('loyalWingman', master.playerId, base.x + Math.cos(a) * 48, base.y + Math.sin(a) * 48, {
       instanceId: record.instanceId,
@@ -1396,7 +1423,7 @@
   }
 
   function isTrainingFacilityFor(base, type) {
-    if (!base?.alive || !UNITS[type]) return false;
+    if (!isOperationalBuilding(base) || !UNITS[type]) return false;
     if (base.type === 'militaryBase' && GROUND_UNIT_TYPES.includes(type)) return true;
     if (base.type === 'airbase' && MANNED_AIRCRAFT_TYPES.includes(type)) return true;
     if (base.type === 'advancedEngineeringComplex' && type === 'advancedEngineer') return true;
@@ -1422,7 +1449,7 @@
   }
 
   function queueEngineerTraining(complex, amount = 1, options = {}) {
-    if (!complex?.alive || complex.type !== 'advancedEngineeringComplex' || !isDefinitionUnlocked(complex.playerId, 'unit', 'advancedEngineer')) return 0;
+    if (!isOperationalBuilding(complex) || complex.type !== 'advancedEngineeringComplex' || !isDefinitionUnlocked(complex.playerId, 'unit', 'advancedEngineer')) return 0;
     const player = game.players[complex.playerId];
     if (!player?.alive) return 0;
     const capacity = getEngineeringComplexCapacity(complex);
@@ -1453,7 +1480,7 @@
   }
 
   function getMaxTrainable(base, type) {
-    if (!base?.alive || !UNITS[type] || !isTrainingFacilityFor(base, type)) return 0;
+    if (!isOperationalBuilding(base) || !UNITS[type] || !isTrainingFacilityFor(base, type)) return 0;
     const player = game.players[base.playerId];
     if (base.type === 'advancedEngineeringComplex') {
       const room = Math.max(0, getEngineeringComplexCapacity(base) - getEngineeringComplexCommitment(base));
@@ -1479,7 +1506,7 @@
   }
 
   function queueDroneBatch(hub, type, amount = 1, options = {}) {
-    if (!hub?.alive || hub.type !== 'droneHub' || !DRONE_UNIT_TYPES.includes(type)) return 0;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub' || !DRONE_UNIT_TYPES.includes(type)) return 0;
     amount = Math.max(0, Math.floor(Number(amount) || 0));
     if (!amount || !canQueueDroneBatch(hub, type, amount)) return 0;
     const player = game.players[hub.playerId];
@@ -1505,7 +1532,7 @@
   }
 
   function trainUnits(base, type, amount = 1) {
-    if (!base?.alive || base.playerId !== PLAYER_ID || !UNITS[type]) return;
+    if (!isOperationalBuilding(base) || base.playerId !== PLAYER_ID || !UNITS[type]) return false;
     if (!isDefinitionUnlocked(PLAYER_ID, 'unit', type)) return notify(`${UNITS[type].name} is locked by research.`, 'warning');
     if (!isTrainingFacilityFor(base, type)) return;
     if (base.type === 'droneHub') {
@@ -1548,7 +1575,7 @@
   function trainConvoy(base, convoyIndex) {
     const player = game.players[PLAYER_ID];
     const convoy = player.convoys[convoyIndex];
-    if (!base?.alive || base.playerId !== PLAYER_ID || !hasCommandCenter(PLAYER_ID) || !convoy) return;
+    if (!isOperationalBuilding(base) || base.playerId !== PLAYER_ID || !hasCommandCenter(PLAYER_ID) || !convoy) return;
     const total = convoyTotal(convoy);
     const cost = convoyCost(convoy);
     if (!total) return notify('Configure this convoy at the Military Command Center first.', 'warning');
@@ -1614,28 +1641,54 @@
   }
 
   function getBuildingIncome(building) {
+    if (!isOperationalBuilding(building)) return 0;
     const def = BUILDINGS[building.type];
-    return (def.income || 0) * Math.pow(1.5, Math.max(0, (building.level || 1) - 1));
+    return (def.income || 0) + (SETTLEMENT_UPGRADES[building.type]?.income || 0) * Math.max(0, (building.level || 1) - 1);
   }
 
   function getUpgradeCost(building) {
-    return Math.round((BUILDINGS[building.type]?.cost || 0) * 0.5);
+    return SETTLEMENT_UPGRADES[building.type]?.cost || 0;
   }
 
   function upgradeSettlement(building) {
-    if (!building.alive || building.playerId !== PLAYER_ID || (building.type !== 'city' && building.type !== 'megacity')) return;
-    const level = building.level || 1;
-    if (level >= 5) return notify('This settlement is already level 5.', 'warning');
-    const player = game.players[PLAYER_ID];
-    const cost = getUpgradeCost(building);
-    if (player.money < cost) {
-      notify('Insufficient funds for this upgrade.', 'warning');
-      return;
+    return !!SETTLEMENT_UPGRADES[building?.type] && startLevelUpgrade(building);
+  }
+
+  function getProgressionPanelKey(e) {
+    return [e.id, e.constructionState || 'operational', e.level || 1, e.levelUpgrade?.targetLevel || 0].join(':');
+  }
+  function getProjectDisplay(e) {
+    if (e.levelUpgrade) return { label: 'UPGRADING TO LEVEL ' + e.levelUpgrade.targetLevel, seconds: Math.max(0, e.levelUpgrade.endsAt - game.time), fraction: clamp((game.time - e.levelUpgrade.startedAt) / e.levelUpgrade.duration, 0, 1) };
+    return { label: 'UNDER CONSTRUCTION', seconds: Math.max(0, (e.constructionEndsAt || game.time) - game.time), fraction: clamp((game.time - (e.constructionStartedAt || 0)) / (e.constructionDuration || 1), 0, 1) };
+  }
+  function renderProjectProgress(e) {
+    const p = getProjectDisplay(e);
+    return `<div class="stat-block"><div class="stat-head"><strong>${p.label}</strong><span data-project-countdown>${Math.ceil(p.seconds)}s</span></div><div class="health-track"><div class="health-fill project-fill" data-project-fill style="width:${p.fraction*100}%"></div></div><small>Occupies one construction slot</small></div>`;
+  }
+  function refreshProgressionPanel(e, root) {
+    if (e.type === 'fortress' && !isOperationalBuilding(e)) {
+      const builders=(e.builderIds||[]).map(id=>game.entityById.get(id)).filter(u=>u?.alive);
+      const workers=(e.engineerBuilderIds||[]).map(id=>game.entityById.get(id)).filter(u=>u?.alive && distance(u,e)<=e.radius+u.radius+12).length;
+      const values={'progress':Math.round(clamp((e.constructionProgress||0)/20,0,1)*100)+'%',
+        'infantry':e.allowGarrisonConstruction===false?'NOT REQUIRED':builders.filter(u=>u.fortressBuilderArrived).length+' / 10',
+        'engineers':workers+' · +'+workers*2+'%/s',
+        'status':workers>0?workers+' ENGINEER(S) BUILDING':e.allowGarrisonConstruction===false?'WAITING FOR ENGINEER':builders.length<10?'WAITING FOR INFANTRY':'FORTIFYING'};
+      for (const [key,val] of Object.entries(values)) { const node=root.querySelector('[data-fort-'+key+']'); if(node)node.textContent=val; }
     }
-    player.money -= cost;
-    building.totalInvestedCost = (building.totalInvestedCost || BUILDINGS[building.type].cost || 0) + cost;
-    building.level = Math.min(5, level + 1);
-    notify(`${BUILDINGS[building.type].name} upgraded to level ${building.level}. Income increased by 50%.`, 'good');
-    renderSelectionPanel();
-    refreshBuildButtons();
+    const countdown = root.querySelector('[data-project-countdown]');
+    if (countdown) {
+      const p = getProjectDisplay(e);
+      countdown.textContent = Math.ceil(p.seconds) + 's';
+      const fill = root.querySelector('[data-project-fill]');
+      if (fill) fill.style.width = p.fraction*100 + '%';
+    }
+    const button = root.querySelector('[data-action="capital-upgrade"]');
+    if (button) { const check=canStartLevelUpgrade(e); button.disabled=!check.ok; button.title=check.reason || ''; }
+    if (e.type === 'capital') {
+      const limits = getCapitalLimits(e.playerId);
+      for (const [key,value] of [['buildings',getBuildingCapacityUsed(e.playerId)],['military',getMilitaryCapacityUsed(e.playerId)],['projects',getProjectsUsed(e.playerId)]]) {
+        const field=root.querySelector('[data-cap-'+key+']');
+        if (field) field.textContent=value+' / '+limits[key];
+      }
+    }
   }

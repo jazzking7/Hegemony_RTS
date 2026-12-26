@@ -218,7 +218,7 @@
   }
 
   function queueStockpileMissile(site, type) {
-    if (!site?.alive || site.type !== 'missileLaunchSite' || !isMissileTypeUnlocked(site.playerId, type)) return { ok: false, reason: 'Missile type locked' };
+    if (!isOperationalBuilding(site) || site.type !== 'missileLaunchSite' || !isMissileTypeUnlocked(site.playerId, type)) return { ok: false, reason: 'Missile type locked' };
     ensureMissileLaunchSiteState(site);
     const capacity = getMissileStorageCapacity(site.playerId) + getMissileSiloCount(site.playerId);
     if (countMissileCommitments(site) >= capacity) return { ok: false, reason: 'Maximum missile commitment reached' };
@@ -251,7 +251,7 @@
   }
 
   function tryStartSiloReplenishment(site, silo) {
-    if (!site?.alive || !silo?.active || silo.loadedType || silo.stage !== 'idle') return false;
+    if (!isOperationalBuilding(site) || !silo?.active || silo.loadedType || silo.stage !== 'idle') return false;
     const type = silo.configuredType || 'conventional';
     if (!isMissileTypeUnlocked(site.playerId, type)) return false;
     if (takeStockpiledMissile(site, type)) {
@@ -328,7 +328,7 @@
 
   function updateMissileLaunchSites(dt) {
     for (const site of game.buildings) {
-      if (!site.alive || site.type !== 'missileLaunchSite') continue;
+      if (!isOperationalBuilding(site) || site.type !== 'missileLaunchSite') continue;
       ensureMissileLaunchSiteState(site);
       for (const silo of site.missileSilos) updateMissileSilo(site, silo, dt);
       updateStockpileProduction(site, dt);
@@ -358,7 +358,7 @@
     const hud = document.getElementById('missileAimHud');
     if (!hud) return;
     const site = game.entityById.get(game.missileAimingSiteId);
-    if (!site?.alive || site.playerId !== PLAYER_ID || site.type !== 'missileLaunchSite') {
+    if (!isOperationalBuilding(site) || site.playerId !== PLAYER_ID || site.type !== 'missileLaunchSite') {
       hud.classList.add('hidden');
       document.getElementById('app')?.classList.remove('missile-aiming');
       return;
@@ -406,13 +406,13 @@
   }
 
   function getReadyMissileCount(site) {
-    if (!site?.alive || site.type !== 'missileLaunchSite') return 0;
+    if (!isOperationalBuilding(site) || site.type !== 'missileLaunchSite') return 0;
     ensureMissileLaunchSiteState(site);
     return site.missileSilos.reduce((sum, silo) => sum + (silo.active && silo.loadedType ? 1 : 0), 0);
   }
 
   function findBestMissileLaunchSiteForAiming() {
-    const sites = game.buildings.filter(site => site.alive && site.playerId === PLAYER_ID && site.type === 'missileLaunchSite');
+    const sites = game.buildings.filter(site => isOperationalBuilding(site) && site.playerId === PLAYER_ID && site.type === 'missileLaunchSite');
     if (!sites.length) return null;
     const selectedId = game.selected?.type === 'missileLaunchSite' && game.selected?.playerId === PLAYER_ID ? game.selected.id : null;
     return sites.sort((a, b) => {
@@ -434,7 +434,7 @@
   }
 
   function beginMissileAiming(site) {
-    if (!site?.alive || site.type !== 'missileLaunchSite' || site.playerId !== PLAYER_ID) return false;
+    if (!isOperationalBuilding(site) || site.type !== 'missileLaunchSite' || site.playerId !== PLAYER_ID) return false;
     ensureMissileLaunchSiteState(site);
     setBuildMode(null);
     if (typeof cancelCoordinatePicking === 'function') cancelCoordinatePicking(false);
@@ -460,7 +460,7 @@
 
   function selectMissileAimSilo(index) {
     const site = game.entityById.get(game.missileAimingSiteId);
-    if (!site?.alive || site.type !== 'missileLaunchSite') return false;
+    if (!isOperationalBuilding(site) || site.type !== 'missileLaunchSite') return false;
     ensureMissileLaunchSiteState(site);
     if (index < 0 || index >= site.missileSilos.length) return false;
     game.missileAimSiloIndex = game.missileAimSiloIndex === index ? null : index;
@@ -470,7 +470,7 @@
   }
 
   function canMissileSiloFireAt(site, silo, x, y) {
-    if (!site?.alive || !silo?.active || !silo.loadedType) return { ok: false, reason: 'Silo is not active and loaded' };
+    if (!isOperationalBuilding(site) || !silo?.active || !silo.loadedType) return { ok: false, reason: 'Silo is not active and loaded' };
     const stats = getStrategicMissileStats(site.playerId, silo.loadedType);
     const distanceToTarget = Math.hypot(x - site.x, y - site.y);
     if (distanceToTarget > stats.range + 1e-9) return { ok: false, reason: `Target exceeds ${Math.round(stats.range)} range`, stats };
@@ -528,7 +528,7 @@
 
   function fireAimedMissileAt(x, y, confirmMark = false) {
     const site = game.entityById.get(game.missileAimingSiteId);
-    if (!site?.alive || site.type !== 'missileLaunchSite' || site.playerId !== PLAYER_ID) {
+    if (!isOperationalBuilding(site) || site.type !== 'missileLaunchSite' || site.playerId !== PLAYER_ID) {
       cancelMissileAiming();
       return { ok: false, reason: 'Missile Launch Site unavailable' };
     }
@@ -553,7 +553,7 @@
   function confirmMissileAimTarget() {
     const site = game.entityById.get(game.missileAimingSiteId);
     const target = game.missileAimTarget;
-    if (!site?.alive || !target) return { ok: false, reason: 'No target mark' };
+    if (!isOperationalBuilding(site) || !target) return { ok: false, reason: 'No target mark' };
     ensureMissileLaunchSiteState(site);
     const silo = site.missileSilos[target.siloIndex];
     const check = canMissileSiloFireAt(site, silo, target.x, target.y);
