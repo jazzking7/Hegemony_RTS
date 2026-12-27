@@ -1,7 +1,11 @@
 'use strict';
 
 const DOCTRINE_GUIDE = Object.freeze({
-  mechanizedWarfare: { use:'Break defended lines with armored vehicles and troop transports.', later:'APCs and IFVs, passenger capacity, turret choices, vehicle armor and armor-piercing upgrades. Mobile Fortress is an APC durability upgrade.', tip:'Start with Unlock APC. Configure passengers at a Military Base; the whole package is paid for and trained together.' },
+  mechanizedWarfare: {
+    use:'Train Tanks, SPGs, APCs and IFVs faster. The armament upgrades boost damage against these four vehicles, including splash hits.',
+    later:'Expanded Transport opens both branches. The IFV carries 10 soldiers and upgrades to a grenade launcher. The APC reaches 12 seats and can deploy smoke when unloading. Incoming projectiles and area attacks still hit units in smoke.',
+    tip:`Save a passenger mix at a Military Base. The package costs the vehicle price plus the infantry price. Specialized Crew discounts APC passengers. Training takes the vehicle time plus ${MECHANIZED_UNIT_BALANCE.passengerTrainingFraction * 100}% of the combined infantry training times. Empty transports take only the vehicle time.`
+  },
   droneWarfare: { use:'Produce expendable strikes and support manned aircraft with unmanned escorts.', later:'Drone Hubs, Loitering Munitions, Loyal Wingmen, bulk production and drone upgrades.', tip:'Research the Drone Hub and the drone you want. Deploy munitions from the hub; Wingmen move through the network to eligible Airbases.' },
   advancedEngineering: { use:'Improve long-term research, repairs, and building upgrades.', later:'Engineering Complexes and Engineers, Research Centers with shared slots, stronger onsite upgrades, replenishment and automatic upgrade work.', tip:'For more research capacity, follow the Research Center branch. For repairs, unlock a Complex and train Engineers.' },
   missileBattery: { use:'Strike important targets from range and strengthen missile-based air defense.', later:'Missile Launch Sites, conventional and specialized warheads, silo/storage upgrades, and missile improvements.', tip:'Unlock and build a Missile Launch Site. Configure each silo and produce its missiles before aiming. Each silo reloads independently.' },
@@ -56,7 +60,7 @@ function renderDoctrineGuide() {
   container.innerHTML=Object.values(DOCTRINE_RESEARCH).sort((a,b)=>a.order-b.order).map((def,index)=>{
     const guide=DOCTRINE_GUIDE[def.id];
     const research=Object.values(SPECIALIZED_RESEARCH).filter(item=>item.doctrine===def.id).sort((a,b)=>String(a.lane||'').localeCompare(String(b.lane||'')) || a.order-b.order);
-    const effects=[...(def.immediateEffects || [])].map(effect=>effect.replace('+30% mechanized training speed','30% shorter mechanized training time').replace('+30% global research speed','30% shorter global research time').replace('+30% aircraft turnaround speed','30% shorter aircraft turnaround'));
+    const effects=[...(def.immediateEffects || [])].map(effect=>effect.replace('+30% global research speed','30% shorter global research time').replace('+30% aircraft turnaround speed','30% shorter aircraft turnaround'));
     return `<article class="doctrine-card" id="doctrine-${def.id}"><div class="doctrine-heading">${fieldSymbol(icons[index])}<div><span class="tag">DOCTRINE ${String(def.order).padStart(2,'0')}</span><h3>${guideEscape(def.name)}</h3></div></div><p>${guideEscape(guide.use)}</p><div class="doctrine-brief"><div><h4>Immediate</h4>${effects.length ? `<ul class="effect-chips">${effects.map(effect=>`<li>${guideEscape(effect)}</li>`).join('')}</ul>` : '<p>Opens its research tree. Research stations separately.</p>'}</div><div><h4>Research next</h4><p>${guideEscape(guide.later)}</p></div></div><details><summary>Complete tech tree · ${research.length} research nodes</summary><p class="tree-hint">${guideEscape(guide.tip)} Scroll across and down. Arrows show prerequisites; multiple requirements must all be completed. Costs and times are before modifiers.</p>${guideTreeMarkup(def,research)}</details></article>`;
   }).join('');
   const cards=[...container.querySelectorAll('.doctrine-card')];

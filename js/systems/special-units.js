@@ -490,7 +490,7 @@
     unitGrid.queryCircle(unit.x, unit.y, contactRadius + 18, queryScratchA);
     for (const other of queryScratchA) {
       if (!other.alive || other === unit || other.playerId === unit.playerId || other.garrisoned || other.airborne) continue;
-      if (Math.hypot(other.x - unit.x, other.y - unit.y) <= unit.radius + other.radius + 2) return other;
+      if (!isSmokeConcealed(other) && Math.hypot(other.x - unit.x, other.y - unit.y) <= unit.radius + other.radius + 2) return other;
     }
     buildingGrid.queryCircle(unit.x, unit.y, contactRadius + 42, queryScratchB);
     for (const building of queryScratchB) {

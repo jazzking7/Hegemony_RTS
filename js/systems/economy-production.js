@@ -30,11 +30,10 @@
       if (!base.queue.length) continue;
       const type = base.queue[0];
       const queuedBuildConfiguration = clonePlain(base.queueBuildConfigs?.[0] ?? null);
-      const queuedMeta = base.queueMeta?.[0] || null;
       if (queuedBuildConfiguration?.advancedInfantry && !hasOperationalSuperiorMobilizationComplex(base.playerId)) continue;
       if ((base.type === 'militaryBase' || base.type === 'superiorMobilizationComplex') && getGroundFacilityAvailableStorage(base) <= 0) continue;
       base.queueProgress += dt;
-      const effectiveTrainTime = getUnitTrainingTime(base.playerId, type) * Math.max(0.05, Number(queuedMeta?.trainingTimeMultiplier) || 1);
+      const effectiveTrainTime = getQueuedTrainingTime(base);
       if (base.queueProgress >= effectiveTrainTime) {
         base.queueProgress -= effectiveTrainTime;
         base.queue.shift();

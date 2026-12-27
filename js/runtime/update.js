@@ -10,6 +10,9 @@
     }
     if (!game.started || game.paused || game.over) return;
     game.time += dt;
+    if (game.smokeZones.length) {
+      game.smokeZones = game.smokeZones.filter(zone => zone.expiresAt > game.time);
+    }
 
     cullInvalidLiveEntities();
     rebuildSpatialHashes();

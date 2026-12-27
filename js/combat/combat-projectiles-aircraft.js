@@ -28,6 +28,12 @@
     return false;
   }
 
+  function isSmokeConcealed(target) {
+    if (!game.smokeZones.length || target.kind !== 'unit' || target.airborne || target.parachuting) return false;
+    return game.smokeZones.some(zone => zone.playerId === target.playerId &&
+      zone.expiresAt > game.time && distSq(zone, target) <= zone.radius ** 2);
+  }
+
   function isValidTarget(target, attacker) {
     if (attacker && hasStatus(attacker, 'spoofed')) return false;
     if (!target || !target.alive || !Number.isFinite(target.hp) || target.hp <= 0) return false;
@@ -35,6 +41,7 @@
     if (target.kind === 'building' && target.type === 'landmine') return false;
     if (target.kind === 'unit' && target.garrisoned) return false;
     if (target.kind === 'unit' && target.parachuting) return false;
+    if (isSmokeConcealed(target)) return false;
     if (isProximityStealthHidden(target, attacker) || isAirStealthHidden(target, attacker)) return false;
     if (typeof isAdvancedInfantryFullyStealthed === 'function' && isAdvancedInfantryFullyStealthed(target)) return false;
     if (typeof isAdvancedInfantryConcealedFrom === 'function' && isAdvancedInfantryConcealedFrom(target, attacker)) return false;
@@ -120,6 +127,12 @@
       }
       released++;
     }
+    if (released && transport.type === 'apc' && hasResearchCapability(transport.playerId, 'apcSmokeRelease')) {
+      const { radius, duration } = MECHANIZED_UNIT_BALANCE.smoke;
+      game.smokeZones.push({
+        x: transport.x, y: transport.y, playerId: transport.playerId, radius, expiresAt: game.time + duration
+      });
+    }
     if (transport.playerId === PLAYER_ID && emergency && released) {
       notify(`${UNITS[transport.type].name} emergency-unloaded ${released} passenger${released === 1 ? '' : 's'}.`, 'warning', 2.8);
     }
@@ -170,7 +183,10 @@
     if (!attacker?.alive || !isValidTarget(target, attacker) ||
         !Number.isFinite(derivedDamage) || derivedDamage <= 0) return false;
 
-    if (typeof getEnergyFieldAttackMultiplier === 'function') derivedDamage *= getEnergyFieldAttackMultiplier(attacker);
+    // Snapshot both damage components at launch. Each victim of a shell can have a different class.
+    const fieldMultiplier = getEnergyFieldAttackMultiplier(attacker);
+    const vehicleDamageBonus = (weaponDef.vehicleDamageBonus || 0) * fieldMultiplier;
+    derivedDamage *= fieldMultiplier;
     if (attacker.kind === 'unit' && typeof applyAdvancedInfantryCritical === 'function' && INFANTRY_UNIT_TYPES.includes(attacker.type)) {
       const crit = applyAdvancedInfantryCritical(attacker, derivedDamage);
       derivedDamage = crit.damage;
@@ -181,8 +197,8 @@
     if (attacker.type === 'superFighter') { attacker.fighterStealthed = false; attacker.lastAttackAt = game.time; }
     if (game.projectiles.length >= MAX_PROJECTILES) {
       const statusEffect = weaponDef.statusEffect || null;
-      if (weaponDef.aoe) explode(target.x, target.y, attacker.playerId, derivedDamage, weaponDef.aoe, statusEffect);
-      else applyDamage(target, derivedDamage, attacker.playerId, statusEffect, { armorPiercing: !!weaponDef.armorPiercing });
+      if (weaponDef.aoe) explode(target.x, target.y, attacker.playerId, derivedDamage, weaponDef.aoe, statusEffect, null, { vehicleDamageBonus });
+      else applyDamage(target, derivedDamage, attacker.playerId, statusEffect, { armorPiercing: !!weaponDef.armorPiercing, vehicleDamageBonus });
       return true;
     }
     const dx = target.x - attacker.x;
@@ -210,6 +226,7 @@
       vy: n.y * (weaponDef.projectileSpeed || 700),
       targetId: target.id,
       damage: derivedDamage,
+      vehicleDamageBonus,
       aoe: weaponDef.aoe || 0,
       armorPiercing: !!weaponDef.armorPiercing,
       life: Math.max(0.25, (Math.hypot(dx, dy) / (weaponDef.projectileSpeed || 700)) + 0.25),
@@ -229,6 +246,7 @@
       return false;
     }
 
+    if (options.vehicleDamageBonus && entityHasTag(target, 'armored-vehicle')) amount += options.vehicleDamageBonus;
     let finalAmount = amount * agendaDamageMultiplier(attackerPlayerId);
     if (target.kind === 'unit' && typeof advancedInfantryNullifiesHit === 'function' && isAdvancedInfantryUnit(target) && !options.environmentalDOT && advancedInfantryNullifiesHit(target)) {
       pushEffect({ type:'shield', x:target.x, y:target.y, radius:target.radius + 8, life:0.18, maxLife:0.18 });
@@ -273,7 +291,10 @@
       if (!target.alive || target.playerId === playerId || target.id === excludeEntityId || target.airborne || target.garrisoned) continue;
       const d = Math.hypot(target.x - x, target.y - y);
       const falloff = clamp(1 - d / radius, 0.25, 1);
-      applyDamage(target, damage * falloff, playerId, statusEffect, options);
+      const hitOptions = options.vehicleDamageBonus
+        ? { ...options, vehicleDamageBonus: options.vehicleDamageBonus * falloff }
+        : options;
+      applyDamage(target, damage * falloff, playerId, statusEffect, hitOptions);
     }
     buildingGrid.queryCircle(x, y, radius, queryScratchB);
     for (const target of queryScratchB) {
@@ -787,20 +808,21 @@
         continue;
       }
       const hitRadius = target.radius + 8;
+      const hitOptions = { armorPiercing: !!p.armorPiercing, vehicleDamageBonus: p.vehicleDamageBonus };
       if (Math.hypot(target.x - p.x, target.y - p.y) <= hitRadius) {
         if (p.aoe) {
           // A tracked explosive shell has directly hit its intended target. The
           // primary target must receive the weapon's full listed damage; only
           // nearby secondary targets use radial falloff. Excluding the primary
           // from the splash pass also prevents accidental double damage.
-          applyDamage(target, p.damage, p.playerId, 0, { armorPiercing: !!p.armorPiercing });
-          explode(p.x, p.y, p.playerId, p.damage, p.aoe, 0, target.id, { armorPiercing: !!p.armorPiercing });
+          applyDamage(target, p.damage, p.playerId, 0, hitOptions);
+          explode(p.x, p.y, p.playerId, p.damage, p.aoe, 0, target.id, hitOptions);
         } else {
-          applyDamage(target, p.damage, p.playerId, 0, { armorPiercing: !!p.armorPiercing });
+          applyDamage(target, p.damage, p.playerId, 0, hitOptions);
         }
         swapRemove(game.projectiles, i);
       } else if (p.life <= 0 || p.x < 0 || p.y < 0 || p.x > WORLD.width || p.y > WORLD.height) {
-        if (p.aoe && p.life <= 0) explode(p.x, p.y, p.playerId, p.damage, p.aoe, 0, null, { armorPiercing: !!p.armorPiercing });
+        if (p.aoe && p.life <= 0) explode(p.x, p.y, p.playerId, p.damage, p.aoe, 0, null, hitOptions);
         swapRemove(game.projectiles, i);
       }
     }

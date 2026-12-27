@@ -2,7 +2,7 @@
 // Reference-preserving wire codec for the public simulation graph. An explicit
 // root allowlist excludes UI drafts, AI planning state and secret agenda data.
 (function(root) {
-  const fields=['started','paused','over','time','id','unitInstanceId','automationId','scheduleExecutionId','players','buildings','units','projectiles','effects','entityById','liveEntityCount','enemyCount','mapSize','energyFields','energyFieldRevision','energyFieldSignature','missileZones','captureZones','captureRegions','captureIncome','territorialControl'];
+  const fields=['started','paused','over','time','id','unitInstanceId','automationId','scheduleExecutionId','players','buildings','units','projectiles','effects','entityById','liveEntityCount','enemyCount','mapSize','energyFields','energyFieldRevision','energyFieldSignature','missileZones','smokeZones','captureZones','captureRegions','captureIncome','territorialControl'];
   function pack(game) {
     const nodes=[], seen=new Map();
     function encode(value) {

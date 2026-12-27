@@ -86,9 +86,12 @@ test('AI specialization checkpoint requires a completed branch plus meaningful S
   debug.completeResearch(ai.id, 'mechanizedWarfare');
   debug.completeResearch(ai.id, 'mwBetterArmour');
   debug.completeResearch(ai.id, 'mwStrongerEngine');
-  debug.completeResearch(ai.id, 'mwTorrentOfSteel');
-  assert.equal(debug.aiHasSubstantialResearch(ai, 'mechanizedWarfare'), false);
+  debug.completeResearch(ai.id, 'mwBetterArmament');
   debug.completeResearch(ai.id, 'mwUnlockAPC');
+  debug.completeResearch(ai.id, 'mwAPCSurvivability');
+  debug.completeResearch(ai.id, 'mwAPCMobility');
+  assert.equal(debug.aiHasSubstantialResearch(ai, 'mechanizedWarfare'), false);
+  debug.completeResearch(ai.id, 'mwExpandedTransport');
   assert.equal(debug.aiHasSubstantialResearch(ai, 'mechanizedWarfare'), true);
 });
 
@@ -111,6 +114,7 @@ test('AI production pool adopts unlocked ground and aircraft units', () => {
   debug.completeResearch(ai.id, 'mwUnlockAPC');
   debug.completeResearch(ai.id, 'mwAPCSurvivability');
   debug.completeResearch(ai.id, 'mwAPCMobility');
+  debug.completeResearch(ai.id, 'mwExpandedTransport');
   debug.completeResearch(ai.id, 'mwUnlockIFV');
   debug.completeResearch(ai.id, 'airDominance');
   debug.completeResearch(ai.id, 'adUnlockFighter');
@@ -131,6 +135,172 @@ test('research baseline remains 2 Capital slots / $500 DR / 100s DR / $100 SR / 
   assert.equal(debug.getResearchDuration(0, 'mechanizedWarfare'), 100);
   assert.equal(debug.getResearchCost(0, 'mwUnlockAPC'), 100);
   assert.equal(debug.getResearchDuration(0, 'mwUnlockAPC'), 60);
+});
+
+const mechanizedCommon = ['mwUnlockAPC', 'mwAPCSurvivability', 'mwAPCMobility', 'mwExpandedTransport'];
+const mechanizedIFV = ['mwUnlockIFV', 'mwIFVDamage', 'mwIFVSurvivability', 'mwIFVGrenade'];
+const mechanizedAPC = ['mwSpecializedCrew', 'mwAPCExtraPassenger', 'mwAPCMobileFortress', 'mwSmokeRelease'];
+const mechanizedArmor = ['mwBetterArmour', 'mwStrongerEngine', 'mwBetterArmament', 'mwTorrentOfSteel',
+  'mwCompositeArmour', 'mwHorsePack', 'mwWaveOfSteel', 'mwUltimateArmament'];
+
+test('Mechanized research gates both branches and uses shared slots', () => {
+  const { context, debug: d } = fresh();
+  d.game.players[0].money = 10000;
+  const chains = [mechanizedCommon, mechanizedIFV, mechanizedAPC, mechanizedArmor];
+  for (const chain of chains) {
+    for (const id of chain) assert(!d.canStartResearch(0, id).ok);
+  }
+  assert(d.startResearch(0, 'mechanizedWarfare').ok);
+  d.updateResearch(100);
+  d.openResearchModal();
+  const tree = context.document.getElementById('mechanizedResearchTree').innerHTML;
+  for (const id of chains.flat()) {
+    assert(tree.includes(`data-research-id="${id}"`), id);
+    assert.equal(d.getResearchCost(0, id), 100);
+    assert.equal(d.getResearchDuration(0, id), 60);
+  }
+  for (const chain of [mechanizedCommon, mechanizedArmor]) {
+    for (const [index, id] of chain.entries()) {
+      assert(d.startResearch(0, id).ok, id);
+      if (chain[index + 1]) assert(!d.canStartResearch(0, chain[index + 1]).ok);
+      d.updateResearch(60);
+      if (id === 'mwUnlockAPC') assert.equal(d.getTransportCapacityForType(0, 'apc'), 8);
+      if (id === 'mwAPCMobility') {
+        assert(!d.canStartResearch(0, 'mwUnlockIFV').ok);
+        assert(!d.canStartResearch(0, 'mwSpecializedCrew').ok);
+      }
+    }
+  }
+  assert.equal(d.getTransportCapacityForType(0, 'apc'), 10);
+  for (let i = 0; i < mechanizedIFV.length; i++) {
+    assert(d.startResearch(0, mechanizedIFV[i]).ok);
+    assert(d.startResearch(0, mechanizedAPC[i]).ok);
+    assert.equal(d.game.players[0].research.active.length, 2);
+    d.updateResearch(60);
+  }
+  assert.equal(d.getTransportCapacityForType(0, 'apc'), 12);
+  assert.equal(d.getTransportCapacityForType(0, 'ifv'), 10);
+});
+
+test('Mechanized modifiers stack by stat and the grenade upgrade changes existing IFVs', () => {
+  const { debug: d } = fresh();
+  d.completeResearch(0, 'mechanizedWarfare');
+  for (const type of ['tank', 'spg', 'apc', 'ifv']) {
+    const def = d.UNITS[type];
+    assert.equal(d.getUnitTrainingTime(0, type), def.trainTime * 0.85);
+    assert.equal(d.getDefinitionPlayerStat(0, 'unit', type, 'damage'), def.damage * 1.07);
+  }
+  for (const id of [...mechanizedCommon, ...mechanizedArmor, ...mechanizedAPC, ...mechanizedIFV.slice(0, 3)]) {
+    d.completeResearch(0, id);
+  }
+  for (const type of ['tank', 'spg', 'apc', 'ifv']) {
+    const stat = key => d.getDefinitionPlayerStat(0, 'unit', type, key);
+    assert(Math.abs(stat('damageReduction') - 0.35) < 1e-9);
+    assert.equal(stat('speed'), d.UNITS[type].speed * (type === 'apc' ? 1.25 : 1.15));
+    assert(Math.abs(d.getUnitCost(0, type) - d.UNITS[type].cost * 0.765) < 1e-9);
+  }
+  assert.equal(d.getDefinitionPlayerStat(0, 'unit', 'apc', 'hp'), 1040);
+  assert.equal(d.getDefinitionPlayerStat(0, 'unit', 'ifv', 'hp'), 816);
+  assert.equal(d.getUnitTrainingTime(0, 'basic'), 5);
+  assert.equal(d.getUnitCost(0, 'elite'), 55);
+  const ifv = d.createUnit('ifv', 0, 1000, 1000);
+  assert.equal(d.getUnitWeaponProfile(ifv).damage, 18 * 1.32);
+  d.completeResearch(0, 'mwIFVGrenade');
+  const profile = d.getUnitWeaponProfile(ifv);
+  assert.equal(profile.turret, 'grenade');
+  assert.equal(profile.aoe, 52);
+  assert.equal(profile.damage, 46 * 1.32);
+  const tank = d.createUnit('tank', 1, 1100, 1000);
+  const infantry = d.createUnit('basic', 1, 1100, 1013);
+  d.rebuildSpatialHashes();
+  assert(d.fireWeapon(ifv, tank));
+  const shell = d.game.projectiles[0];
+  shell.x = tank.x;
+  d.updateProjectiles(0);
+  assert(Math.abs(tank.hp - (750 - 46 * 1.50 * 0.8)) < 1e-9);
+  assert(Math.abs(infantry.hp - (100 - 46 * 1.32 * 0.75)) < 1e-9);
+});
+
+test('Mixed and empty transport packages use the saved composition, price and duration', () => {
+  const { context, debug: d } = fresh();
+  const player = d.game.players[0];
+  player.money = 10000;
+  const base = d.game.buildings.find(b => b.type === 'militaryBase' && b.playerId === 0);
+  for (const id of ['mechanizedWarfare', ...mechanizedCommon, ...mechanizedArmor, ...mechanizedAPC, ...mechanizedIFV]) {
+    d.completeResearch(0, id);
+  }
+  for (const type of ['apc', 'ifv']) {
+    d.setVehiclePassengerComposition(0, type, { basic: 2, elite: 3 });
+    const cost = type === 'apc' ? 243.75 : 368;
+    const time = type === 'apc' ? 27.55 : 31.8;
+    assert.equal(d.getTrainingPackageCost(0, type), cost);
+    assert(Math.abs(d.getTrainingPackageTime(0, type) - time) < 1e-9);
+    context.setSelection(base);
+    const html = context.document.getElementById('selectionContent').innerHTML;
+    assert(html.includes(`data-training-price="${type}">$${cost} · ${time}s`));
+    const before = player.money;
+    d.trainUnits(base, type);
+    assert.equal(before - player.money, cost);
+    d.setVehiclePassengerComposition(0, type, {});
+    assert.equal(d.getTrainingPackageCost(0, type), d.getUnitCost(0, type));
+    assert.equal(d.getTrainingPackageTime(0, type), d.getUnitTrainingTime(0, type));
+    assert(Math.abs(d.getQueuedTrainingTime(base) - time) < 1e-9);
+    assert(context.renderTrainingQueue(base).includes(`$${cost} · ${time}s`));
+    d.updateTraining(time - 0.01);
+    assert.equal(base.queue.length, 1);
+    d.updateTraining(0.02);
+    assert.equal(base.queue.length, 0);
+    const record = base.storedUnits.find(r => r.type === type);
+    assert.deepEqual(Array.from(record.cargoRecords, r => r.type), ['basic', 'basic', 'elite', 'elite', 'elite']);
+  }
+  d.createBuilding('militaryCommand', 0, 1000, 1000);
+  d.setVehiclePassengerComposition(0, 'apc', { basic: 2, elite: 3 });
+  assert(Math.abs(d.getTrainingPackageTime(0, 'apc') - 27.55 * 0.7) < 1e-9);
+});
+
+test('APC smoke blocks direct targeting only inside the active area', () => {
+  const { context, debug: d } = fresh();
+  for (const id of ['mechanizedWarfare', ...mechanizedCommon, ...mechanizedAPC]) d.completeResearch(0, id);
+  const attacker = d.createUnit('basic', 1, 940, 1000);
+  const ally = d.createUnit('basic', 0, 1000, 1000);
+  const apc = d.createUnit('apc', 0, 1000, 1000, { cargoRecords: [d.createUnitRecord('basic', 0)] });
+  const before = d.getMilitaryCapacityUsed(0);
+  assert(d.fireWeapon(attacker, ally));
+  assert.equal(d.unloadCargo(apc), 1);
+  assert.equal(d.getMilitaryCapacityUsed(0), before);
+  assert.equal(d.unloadCargo(apc), 0);
+  assert.equal(d.game.smokeZones.length, 1);
+  assert.equal(d.game.smokeZones[0].expiresAt, 0.75);
+  assert(!d.isValidTarget(ally, attacker));
+  assert(!d.fireWeapon(attacker, ally));
+  assert(d.isValidTarget(attacker, ally));
+  assert(!d.isValidTarget(apc, attacker));
+  const projectile = d.game.projectiles[0];
+  projectile.x = ally.x;
+  d.updateProjectiles(0);
+  assert.equal(ally.hp, 87);
+  d.rebuildSpatialHashes();
+  context.explode(ally.x, ally.y, 1, 10, 20);
+  assert.equal(ally.hp, 77);
+  ally.x = 1090;
+  assert(!d.isValidTarget(ally, attacker));
+  ally.x = 1091;
+  assert(d.isValidTarget(ally, attacker));
+  ally.x = 1000;
+  const ifv = d.createUnit('ifv', 0, 1010, 1000, { cargoRecords: [d.createUnitRecord('basic', 0)] });
+  d.unloadCargo(ifv);
+  assert.equal(d.game.smokeZones.length, 1);
+  const second = d.createUnit('apc', 0, 1010, 1000, { cargoRecords: [d.createUnitRecord('basic', 0)] });
+  d.game.time = 0.25;
+  d.unloadCargo(second, true);
+  assert.equal(d.game.smokeZones.length, 2);
+  context.drawSmokeZones(context.getVisibleBounds(5000));
+  d.game.time = 0.75;
+  assert(!d.isValidTarget(ally, attacker));
+  d.game.time = 1;
+  assert(d.isValidTarget(ally, attacker));
+  d.update(1 / 30);
+  assert.equal(d.game.smokeZones.length, 0);
 });
 
 test('Armored property still reduces a normal 100-damage hit to 80', () => {

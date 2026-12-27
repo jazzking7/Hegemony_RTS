@@ -78,6 +78,7 @@
     drawTerrain(bounds);
     drawCaptureZones(bounds);
     drawMissileZones(bounds);
+    drawSmokeZones(bounds);
     drawEnergyFields(bounds);
     drawBuildRanges(bounds);
     drawOrders(bounds);
@@ -211,6 +212,35 @@
         ctx.strokeStyle = 'rgba(242,255,252,.82)';
         ctx.lineWidth = 0.7 / game.camera.zoom;
         ctx.beginPath(); ctx.moveTo(tower.x,tower.y); ctx.lineTo(target.x,target.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawSmokeZones(bounds) {
+    for (const zone of game.smokeZones) {
+      if (!isVisible(zone, bounds)) continue;
+      const { x, y, radius } = zone;
+      const progress = 1 - (zone.expiresAt - game.time) / MECHANIZED_UNIT_BALANCE.smoke.duration;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(180, 203, 213, 0.25)';
+      ctx.fill();
+      ctx.strokeStyle = game.players[zone.playerId].color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.clip();
+      for (let i = 0; i < 12; i++) {
+        const angle = i * Math.PI / 6 + progress * 0.4;
+        const offset = radius * (0.25 + progress * 0.5);
+        const cx = x + Math.cos(angle) * offset;
+        const cy = y + Math.sin(angle) * offset;
+        const cloud = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.55);
+        cloud.addColorStop(0, 'rgba(226, 233, 236, 0.42)');
+        cloud.addColorStop(1, 'rgba(180, 203, 213, 0)');
+        ctx.fillStyle = cloud;
+        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
       }
       ctx.restore();
     }
@@ -925,7 +955,7 @@
       ctx.beginPath(); ctx.moveTo(-13, -8); ctx.lineTo(-13, 8); ctx.moveTo(12, -8); ctx.lineTo(12, 8); ctx.stroke();
       ctx.fillStyle = '#0a181b'; ctx.beginPath(); ctx.arc(3, 0, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = color; ctx.stroke();
       ctx.fillStyle = color;
-      if (u.configuration?.turret === 'grenade' && isResearchComplete(u.playerId, 'mwIFVGrenade')) { ctx.fillRect(6, -2.4, 14, 4.8); ctx.beginPath(); ctx.arc(21, 0, 3.2, 0, Math.PI * 2); ctx.fill(); }
+      if (getIFVTurret(u.playerId) === 'grenade') { ctx.fillRect(6, -2.4, 14, 4.8); ctx.beginPath(); ctx.arc(21, 0, 3.2, 0, Math.PI * 2); ctx.fill(); }
       else ctx.fillRect(7, -1.4, 18, 2.8);
     } else if (u.type === 'loiteringMunition') {
       // Tiny low-altitude dart. The narrow silhouette reinforces its disposable,

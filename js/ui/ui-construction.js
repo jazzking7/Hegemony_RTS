@@ -176,12 +176,6 @@
     return getPlayerModifiedStat(playerId, 'trainingTimeMultiplier', 1, context);
   }
 
-  function getQueuedTrainingTime(facility, index = 0) {
-    const type = facility?.queue?.[index];
-    if (!type) return 0;
-    return getUnitTrainingTime(facility.playerId, type) * Math.max(0.05, Number(facility.queueMeta?.[index]?.trainingTimeMultiplier) || 1);
-  }
-
   function getStoredGroundUnitCount(playerId) {
     let total = 0;
     for (const b of game.buildings) {
@@ -492,10 +486,44 @@
     } else if (building.type === 'deathRayTower') set('[data-energy-beam-targets]', String(building.energyBeamTargetIds?.length || 0));
   }
 
+  function trainingPackageLabel(playerId, type) {
+    const cost = getTrainingPackageCost(playerId, type);
+    const time = getTrainingPackageTime(playerId, type);
+    return `$${cost.toLocaleString()} · ${Number(time.toFixed(3))}s`;
+  }
+
+  function queuedTrainingName(facility, duration) {
+    const type = facility.queue?.[0];
+    if (!type) return '';
+    const name = UNITS[type]?.name || type;
+    if (!definitionHasTag('unit', type, 'armored-vehicle')) return name;
+    const paid = facility.queuePaidCosts?.[0];
+    const price = Number.isFinite(paid) ? ` · $${paid.toLocaleString()}` : '';
+    return `${name}${price} · ${Number(duration.toFixed(3))}s`;
+  }
+
+  function groundTrainingDetails(facility, type) {
+    const playerId = facility.playerId;
+    const stored = facility.storage[type] || 0;
+    if (!definitionHasTag('unit', type, 'armored-vehicle')) return `stored ${stored} · ${UNITS[type].description}`;
+    const stat = name => getDefinitionPlayerStat(playerId, 'unit', type, name);
+    const baseDamage = getDefinitionBaseStat(playerId, 'unit', type, 'damage', 0);
+    const damage = stat('damage');
+    const againstVehicles = damage + baseDamage * stat('vehicleDamageBonus');
+    const stats = [`stored ${stored}`, `${Math.round(stat('hp'))} HP`, `${Number(stat('speed').toFixed(2))} speed`,
+      `${Math.round(stat('damageReduction') * 100)}% reduction`];
+    if (TRANSPORT_UNIT_TYPES.includes(type)) stats.push(`${getTransportCapacityForType(playerId, type)} seats`);
+    if (type === 'ifv') stats.push(getIFVTurret(playerId) === 'grenade' ? 'Grenade Launcher' : 'Machine Gun');
+    if (damage) stats.push(`${damage.toFixed(2)} DMG`);
+    if (againstVehicles > damage) stats.push(`${againstVehicles.toFixed(2)} vs vehicles`);
+    return stats.join(' · ');
+  }
+
   function renderTrainingQueue(facility) {
     const type = facility.queue?.[0];
-    const progress = type ? clamp(facility.queueProgress / Math.max(FIXED_DT, getQueuedTrainingTime(facility)) * 100, 0, 100) : 0;
-    return `<div class="queue-line" data-live-training-queue ${type ? '' : 'hidden'}><span data-live-training-name>${UNITS[type]?.name || type || ''}</span><div class="progress-track"><div class="progress-fill" data-live-training-fill style="width:${progress}%"></div></div><span data-live-training-percent>${Math.round(progress)}%</span></div>`;
+    const duration = getQueuedTrainingTime(facility);
+    const progress = type ? clamp(facility.queueProgress / Math.max(FIXED_DT, duration) * 100, 0, 100) : 0;
+    return `<div class="queue-line" data-live-training-queue ${type ? '' : 'hidden'}><span data-live-training-name>${queuedTrainingName(facility, duration)}</span><div class="progress-track"><div class="progress-fill" data-live-training-fill style="width:${progress}%"></div></div><span data-live-training-percent>${Math.round(progress)}%</span></div>`;
   }
 
   function refreshTrainingPanelLiveState(facility) {
@@ -527,8 +555,13 @@
       const type = node.dataset.liveTrainingCopy;
       const def = UNITS[type];
       if (facility.type === 'militaryBase') {
-        const cost = getTrainingPackageCost(facility.playerId, type, TRANSPORT_UNIT_TYPES.includes(type) ? getVehicleBuildConfiguration(facility.playerId, type) : null);
-        node.textContent = `${moneyText(cost)} · stored ${facility.storage[type] || 0} · ${def.description}`;
+        const details = groundTrainingDetails(facility, type);
+        const label = trainingPackageLabel(facility.playerId, type);
+        const price = root.querySelector(`[data-training-price="${type}"]`);
+        node.textContent = price ? details : `${label} · ${details}`;
+        if (price) price.textContent = label;
+        const packagePrice = root.querySelector(`[data-package-price="${type}"]`);
+        if (packagePrice) packagePrice.textContent = label;
       } else {
         const config = (type === 'superFighter' || type === 'paratrooperPlane') ? getAircraftBuildConfiguration(facility.playerId, type) : null;
         const slots = getAirbaseAvailableSlots(facility);
@@ -538,9 +571,10 @@
     const queue = root.querySelector('[data-live-training-queue]');
     if (queue) {
       const type = facility.queue[0];
-      const progress = type ? clamp(facility.queueProgress / Math.max(FIXED_DT, getQueuedTrainingTime(facility)) * 100, 0, 100) : 0;
+      const duration = getQueuedTrainingTime(facility);
+      const progress = type ? clamp(facility.queueProgress / Math.max(FIXED_DT, duration) * 100, 0, 100) : 0;
       queue.hidden = !type;
-      queue.querySelector('[data-live-training-name]').textContent = UNITS[type]?.name || type || '';
+      queue.querySelector('[data-live-training-name]').textContent = queuedTrainingName(facility, duration);
       queue.querySelector('[data-live-training-fill]').style.width = `${progress}%`;
       queue.querySelector('[data-live-training-percent]').textContent = `${Math.round(progress)}%`;
     }
@@ -693,16 +727,17 @@
         for (const type of GROUND_UNIT_TYPES) {
           const unitDef = UNITS[type];
           const unlocked = isDefinitionUnlocked(PLAYER_ID, 'unit', type);
-          const unitCost = getTrainingPackageCost(PLAYER_ID, type, TRANSPORT_UNIT_TYPES.includes(type) ? getVehicleBuildConfiguration(PLAYER_ID, type) : null);
           if (!unlocked) {
             if (type === 'apc' || type === 'ifv') {
               html += `<button class="action-button research-locked" disabled><span class="action-line"><span>${unitDef.name.toUpperCase()}</span><span>RESEARCH LOCKED</span></span><small>${unitDef.description}</small></button>`;
             }
             continue;
           }
+          const label = trainingPackageLabel(PLAYER_ID, type);
+          const details = groundTrainingDetails(e, type);
           if (commandOnline) {
             html += `<div class="train-row">
-              <div class="train-copy"><strong>${unitDef.name}</strong><span data-live-training-copy="${type}">${moneyText(unitCost)} · stored ${e.storage[type]} · ${unitDef.description}</span></div>
+              <div class="train-copy"><strong>${unitDef.name}</strong><span data-live-training-copy="${type}">${label} · ${details}</span></div>
               <div class="quick-buttons" data-train-type="${type}">
                 <button type="button" data-train-amount="max" data-train-type="${type}">MAX</button>
                 <button type="button" data-train-amount="10" data-train-type="${type}">10</button>
@@ -711,9 +746,9 @@
               </div>
             </div>`;
           } else {
-            html += `<button class="action-button" data-train="${type}" ${game.players[PLAYER_ID].money < unitCost ? 'disabled' : ''}>
-              <span class="action-line"><span>TRAIN ${unitDef.name.toUpperCase()}</span><span>${moneyText(unitCost)}</span></span>
-              <small data-live-training-copy="${type}">Stored: ${e.storage[type]} · ${unitDef.description}</small>
+            html += `<button class="action-button" data-train="${type}" ${getMaxTrainable(e, type) <= 0 ? 'disabled' : ''}>
+              <span class="action-line"><span>TRAIN ${unitDef.name.toUpperCase()}</span><span data-training-price="${type}">${label}</span></span>
+              <small data-live-training-copy="${type}">${details}</small>
             </button>`;
           }
         }
@@ -721,35 +756,22 @@
           html += `<div class="section-label">EXOSUIT LOADOUT TRAINING</div>${renderInfantryLoadoutTrainingRows(e)}`;
         }
         if (hasResearchCapability(PLAYER_ID, 'vehicleConfiguration')) {
-          const grenadeUnlocked = isResearchComplete(PLAYER_ID, 'mwIFVGrenade');
-          const turret = player.vehicleConfig?.ifvTurret || 'machineGun';
           const renderPassengerEditor = type => {
             if (!isDefinitionUnlocked(PLAYER_ID, 'unit', type)) return '';
             const composition = getVehiclePassengerComposition(PLAYER_ID, type);
             const capacity = getTransportCapacityForType(PLAYER_ID, type);
-            const used = INFANTRY_UNIT_TYPES.reduce((sum, infantryType) => sum + (composition[infantryType] || 0), 0);
-            const packageCost = getTrainingPackageCost(PLAYER_ID, type, {
-              ...(type === 'ifv' ? { turret } : {}),
-              passengerComposition: composition
-            });
+            const used = getVehiclePassengerCount({ passengerComposition: composition });
             return `<div class="vehicle-loadout-card" data-passenger-editor="${type}">
               <div class="vehicle-loadout-head"><div><strong>${UNITS[type].name} PASSENGERS</strong><span>Built with every new ${UNITS[type].name}.</span></div><b>${used} / ${capacity}</b></div>
               <div class="vehicle-passenger-fields">
                 ${INFANTRY_UNIT_TYPES.map(infantryType => `<label><span>${UNITS[infantryType].name}</span><input type="number" min="0" max="${capacity}" data-passenger-type="${type}:${infantryType}" value="${composition[infantryType] || 0}" /></label>`).join('')}
               </div>
-              <div class="vehicle-loadout-foot"><span>Current package: ${moneyText(packageCost)}</span><button type="button" data-save-passengers="${type}">SAVE COMPOSITION</button></div>
+              <div class="vehicle-loadout-foot"><span>Current package · <span data-package-price="${type}">${trainingPackageLabel(PLAYER_ID, type)}</span></span><button type="button" data-save-passengers="${type}">SAVE COMPOSITION</button></div>
             </div>`;
           };
           html += `<div class="section-label">VEHICLE CONFIGURATION</div><div class="vehicle-config-stack">
             ${renderPassengerEditor('apc')}
             ${renderPassengerEditor('ifv')}
-            ${isDefinitionUnlocked(PLAYER_ID, 'unit', 'ifv') ? `<div class="vehicle-config">
-              <div class="vehicle-config-copy"><strong>IFV Turret</strong><span>Turret choice and passenger composition are snapshotted when training starts.</span></div>
-              <div class="vehicle-config-buttons">
-                <button type="button" data-ifv-turret="machineGun" class="${turret === 'machineGun' ? 'active' : ''}">MACHINE GUN</button>
-                <button type="button" data-ifv-turret="grenade" class="${turret === 'grenade' ? 'active' : ''}" ${grenadeUnlocked ? '' : 'disabled'}>GRENADE ${grenadeUnlocked ? '' : '· LOCKED'}</button>
-              </div>
-            </div>` : ''}
           </div>`;
         }
         if (commandOnline) {
@@ -757,7 +779,7 @@
           if (configured.length) {
             html += `<div class="section-label">PREDEFINED CONVOYS</div><div class="convoy-button-grid">`;
             configured.forEach(({ convoy, index }) => {
-              html += `<button type="button" class="convoy-action" data-train-convoy="${index}"><strong>${escapeHtml(convoy.name)}</strong><span>${convoyTotal(convoy)} units · ${moneyText(convoyCost(convoy))}</span></button>`;
+              html += `<button type="button" class="convoy-action" data-train-convoy="${index}"><strong>${escapeHtml(convoy.name)}</strong><span>${convoyTotal(convoy)} units · $${convoyCost(convoy).toLocaleString()}</span></button>`;
             });
             html += `</div>`;
           }
@@ -1150,15 +1172,6 @@
       });
     });
 
-    els.selectionContent.querySelectorAll('[data-ifv-turret]').forEach(button => {
-      button.addEventListener('click', () => {
-        const turret = button.dataset.ifvTurret;
-        if (turret === 'grenade' && !isResearchComplete(PLAYER_ID, 'mwIFVGrenade')) return;
-        setIFVTurretConfiguration(PLAYER_ID, turret);
-        notify(`IFV default turret set to ${player.vehicleConfig.ifvTurret === 'grenade' ? 'Grenade Launcher' : 'Machine Gun'}.`, 'good', 2.3);
-        renderSelectionPanel();
-      });
-    });
     els.selectionContent.querySelectorAll('[data-drone-batch]').forEach(button => {
       button.addEventListener('click', () => {
         const amount = Number(button.dataset.droneBatch) || 0;
@@ -1192,14 +1205,6 @@
       restoreSelectionEditorDraft(e);
       refreshInfantryLoadoutDuplicateOptions();
     }
-  }
-
-  function setIFVTurretConfiguration(playerId, turret) {
-    const player = game.players[playerId];
-    if (!player) return false;
-    player.vehicleConfig ||= { ifvTurret: 'machineGun' };
-    player.vehicleConfig.ifvTurret = turret === 'grenade' && isResearchComplete(playerId, 'mwIFVGrenade') ? 'grenade' : 'machineGun';
-    return true;
   }
 
   function removeOwnedBuilding(building) {
@@ -1655,7 +1660,14 @@
   }
 
   function getProgressionPanelKey(e) {
-    return [e.id, e.constructionState || 'operational', e.level || 1, e.levelUpgrade?.targetLevel || 0].join(':');
+    const key = [e.id, e.constructionState || 'operational', e.level || 1, e.levelUpgrade?.targetLevel || 0];
+    if (e.type === 'militaryBase' && e.playerId === PLAYER_ID) {
+      // Rebuild the passenger editors when research unlocks a transport or changes its seat limit.
+      for (const type of TRANSPORT_UNIT_TYPES) {
+        key.push(isDefinitionUnlocked(PLAYER_ID, 'unit', type) ? getTransportCapacityForType(PLAYER_ID, type) : 0);
+      }
+    }
+    return key.join(':');
   }
   function getProjectDisplay(e) {
     if (e.levelUpgrade) return { label: 'UPGRADING TO LEVEL ' + e.levelUpgrade.targetLevel, seconds: Math.max(0, e.levelUpgrade.endsAt - game.time), fraction: clamp((game.time - e.levelUpgrade.startedAt) / e.levelUpgrade.duration, 0, 1) };

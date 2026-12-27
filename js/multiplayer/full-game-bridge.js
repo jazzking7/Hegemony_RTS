@@ -109,7 +109,6 @@
   setFighterMissileConfiguration = wrap('setFighterMissileConfiguration', setFighterMissileConfiguration, args => args[0], () => ({ ok:true, queued:true }));
   setParatrooperComposition = wrap('setParatrooperComposition', setParatrooperComposition, args => args[0], () => ({ ok:true, queued:true }));
   setVehiclePassengerComposition = wrap('setVehiclePassengerComposition', setVehiclePassengerComposition, args => args[0], () => ({ ok:true, queued:true }));
-  setIFVTurretConfiguration = wrap('setIFVTurretConfiguration', setIFVTurretConfiguration, args => args[0]);
   setConvoyDefinition = wrap('setConvoyDefinition', setConvoyDefinition, args => args[0], () => ({ ok:true, queued:true }));
   saveInfantryLoadout = wrap('saveInfantryLoadout', saveInfantryLoadout, args => args[0], () => ({ ok:true, queued:true }));
   deleteInfantryLoadout = wrap('deleteInfantryLoadout', deleteInfantryLoadout, args => args[0]);
@@ -227,7 +226,7 @@
       };
       if(!valid(command.args)) return {ok:false,reason:'Invalid order or foreign entity.'};
       if(command.name==='placeBuilding' && command.args.length<4) command.args[3]=actor;
-      const playerCommands=new Set(['startResearch','setFighterMissileConfiguration','setParatrooperComposition','setVehiclePassengerComposition','setIFVTurretConfiguration','setConvoyDefinition','saveInfantryLoadout','deleteInfantryLoadout','setScheduledDeployment','trainScheduledDeployment']);
+      const playerCommands=new Set(['startResearch','setFighterMissileConfiguration','setParatrooperComposition','setVehiclePassengerComposition','setConvoyDefinition','saveInfantryLoadout','deleteInfantryLoadout','setScheduledDeployment','trainScheduledDeployment']);
       const getActor=actors.get(command.name);
       if(getActor && !playerCommands.has(command.name) && !['placeBuilding','togglePause'].includes(command.name)) {
         if(!Number.isInteger(command.args[0]?.$entity)) return {ok:false,reason:'Orders require a real owned facility.'};

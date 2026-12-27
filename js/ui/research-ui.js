@@ -233,18 +233,22 @@
       if (!isDoctrineUnlocked(PLAYER_ID, 'mechanizedWarfare')) {
         els.mechanizedResearchTree.innerHTML = '';
       } else {
+        const lane = name => Object.values(SPECIALIZED_RESEARCH)
+          .filter(def => def.doctrine === 'mechanizedWarfare' && def.lane === name)
+          .sort((a, b) => a.order - b.order)
+          .map(def => renderNode(def.id)).join(line);
         els.mechanizedResearchTree.innerHTML = `
           <div class="tech-lane">
             <div class="tech-lane-title">APC / IFV DEVELOPMENT · PROGRESS LEFT → RIGHT</div>
             <div class="tech-tree-scroll"><div class="tech-track tech-track-branched">
-              ${renderNode('mwUnlockAPC')}${line}${renderNode('mwAPCSurvivability')}${line}${renderNode('mwAPCMobility')}${line}
+              ${lane('apc-main')}${line}
               <div class="tech-fork"><span class="tech-fork-stem" aria-hidden="true"></span>
-                <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${renderNode('mwUnlockIFV')}${line}${renderNode('mwIFVDamage')}${line}${renderNode('mwIFVSurvivability')}${line}${renderNode('mwIFVGrenade')}</div>
-                <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${renderNode('mwAPCExtraPassenger')}${line}${renderNode('mwAPCMobileFortress')}</div>
+                <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${lane('ifv')}</div>
+                <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${lane('apc-branch')}</div>
               </div>
             </div></div>
           </div>
-          <div class="tech-lane"><div class="tech-lane-title">ARMOURED VEHICLE DEVELOPMENT · PROGRESS LEFT → RIGHT</div><div class="tech-tree-scroll"><div class="tech-track">${renderNode('mwBetterArmour')}${line}${renderNode('mwStrongerEngine')}${line}${renderNode('mwTorrentOfSteel')}</div></div></div>`;
+          <div class="tech-lane"><div class="tech-lane-title">ARMOURED VEHICLE DEVELOPMENT · PROGRESS LEFT → RIGHT</div><div class="tech-tree-scroll"><div class="tech-track">${lane('armor')}</div></div></div>`;
         els.mechanizedResearchTree.querySelectorAll('[data-research-id]').forEach(button => button.addEventListener('click', () => startResearch(PLAYER_ID, button.dataset.researchId, getSelectedResearchProviderId())));
       }
     }

@@ -39,6 +39,7 @@
     energyFieldRevision: 0,
     energyFieldSignature: '',
     missileZones: [],
+    smokeZones: [],
     attackAmounts: { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0 },
     bringUnmannedEscorts: false,
     escortsPerAircraft: 1,
@@ -79,10 +80,9 @@
         { name: 'Convoy 3', basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0 }
       ],
       vehicleConfig: {
-        ifvTurret: 'machineGun',
         passengerComposition: {
-          apc: { basic: 8, elite: 0 },
-          ifv: { basic: 12, elite: 0 }
+          apc: { basic: MECHANIZED_UNIT_BALANCE.apc.transportCapacity, elite: 0 },
+          ifv: { basic: MECHANIZED_UNIT_BALANCE.ifv.transportCapacity, elite: 0 }
         }
       },
       droneConfig: {

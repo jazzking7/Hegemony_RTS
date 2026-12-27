@@ -10,11 +10,11 @@
   const DOCTRINE_RESEARCH = Object.freeze({
     mechanizedWarfare: Object.freeze({
       id: 'mechanizedWarfare', kind: 'DR', order: 1, name: 'Mechanized Warfare', configured: true, contentReady: true, cost: DOCTRINE_RESEARCH_BASE_COST, duration: DOCTRINE_RESEARCH_DURATION,
-      summary: 'APC, IFV, armor, armor-piercing systems, mechanized assaults and mobile fortress.',
-      immediateEffects: Object.freeze(['+30% mechanized training speed', '+15% final mechanized damage', 'Vehicle configuration interface']),
+      summary: 'Armored vehicles, troop transports, anti-vehicle weapons and smoke cover.',
+      immediateEffects: Object.freeze(['15% shorter armored vehicle training time', '+7% armored vehicle damage', 'Vehicle configuration interface']),
       immediateModifiers: Object.freeze([
-        Object.freeze({ stat: 'trainingTimeMultiplier', operation: 'multiply', value: 0.70, targetTags: ['mechanized'] }),
-        Object.freeze({ stat: 'damage', operation: 'multiply', value: 1.15, targetTags: ['mechanized'] })
+        Object.freeze({ stat: 'trainingTimeMultiplier', operation: 'multiply', value: 0.85, targetTags: ['armored-vehicle'] }),
+        Object.freeze({ stat: 'damage', operation: 'addPercent', value: 0.07, targetTags: ['armored-vehicle'] })
       ]),
       immediateCapabilities: Object.freeze(['vehicleConfiguration'])
     }),
@@ -75,24 +75,60 @@
     })
   });
 
-  // Mechanized Warfare's confirmed Specialized Research tree. Every SR costs
-  // $100 and takes 60 seconds before research modifiers.
+  function mechanizedResearch(id, lane, order, prerequisite, name, description, modifier, capability) {
+    return Object.freeze({
+      id, lane, order, name, description, kind: 'SR', doctrine: 'mechanizedWarfare', configured: true,
+      cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION,
+      requirements: Object.freeze({ doctrine: 'mechanizedWarfare', ...(prerequisite && { research: [prerequisite] }) }),
+      ...(modifier && { immediateModifiers: Object.freeze([Object.freeze(modifier)]) }),
+      ...(capability && { immediateCapabilities: Object.freeze([capability]) })
+    });
+  }
+
   const SPECIALIZED_RESEARCH = Object.freeze({
-    mwUnlockAPC: Object.freeze({ id: 'mwUnlockAPC', kind: 'SR', doctrine: 'mechanizedWarfare', order: 1, lane: 'apc-main', name: 'Unlock APC', description: 'Unlocks the armored 8-soldier transport. It draws aggro and unloads at destination or below 30% HP.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare' }), immediateCapabilities: Object.freeze(['unit:apc']) }),
-    mwAPCSurvivability: Object.freeze({ id: 'mwAPCSurvivability', kind: 'SR', doctrine: 'mechanizedWarfare', order: 2, lane: 'apc-main', name: 'Increased Survivability', description: '+30% HP to APC.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwUnlockAPC'] }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'hp', operation: 'addPercent', value: 0.30, targetTypes: ['apc'] })]) }),
-    mwAPCMobility: Object.freeze({ id: 'mwAPCMobility', kind: 'SR', doctrine: 'mechanizedWarfare', order: 3, lane: 'apc-main', name: 'Increased Mobility', description: '+10% movement speed to APC.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwAPCSurvivability'] }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'speed', operation: 'addPercent', value: 0.10, targetTypes: ['apc'] })]) }),
+    mwUnlockAPC: mechanizedResearch('mwUnlockAPC', 'apc-main', 1, null, 'Unlock APC',
+      'Unlocks the APC with 8 seats. It draws fire and unloads at its destination or below 30% HP.', null, 'unit:apc'),
+    mwAPCSurvivability: mechanizedResearch('mwAPCSurvivability', 'apc-main', 2, 'mwUnlockAPC', 'APC Survivability',
+      '+15% APC HP.', { stat: 'hp', operation: 'addPercent', value: 0.15, targetTypes: ['apc'] }),
+    mwAPCMobility: mechanizedResearch('mwAPCMobility', 'apc-main', 3, 'mwAPCSurvivability', 'APC Mobility',
+      '+10% APC movement speed.', { stat: 'speed', operation: 'addPercent', value: 0.10, targetTypes: ['apc'] }),
+    mwExpandedTransport: mechanizedResearch('mwExpandedTransport', 'apc-main', 4, 'mwAPCMobility', 'Expanded Transport',
+      '+2 APC seats, for 10 passengers.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] }),
 
-    mwUnlockIFV: Object.freeze({ id: 'mwUnlockIFV', kind: 'SR', doctrine: 'mechanizedWarfare', order: 4, lane: 'ifv', name: 'Unlock IFV', description: 'Unlocks the armed 12-soldier armored transport with a configurable combat turret.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwAPCMobility'] }), immediateCapabilities: Object.freeze(['unit:ifv']) }),
-    mwIFVDamage: Object.freeze({ id: 'mwIFVDamage', kind: 'SR', doctrine: 'mechanizedWarfare', order: 5, lane: 'ifv', name: 'Increased Damage', description: '+25% damage to IFV.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwUnlockIFV'] }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'damage', operation: 'addPercent', value: 0.25, targetTypes: ['ifv'] })]) }),
-    mwIFVSurvivability: Object.freeze({ id: 'mwIFVSurvivability', kind: 'SR', doctrine: 'mechanizedWarfare', order: 6, lane: 'ifv', name: 'Increased Survivability', description: '+30% HP to IFV.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwIFVDamage'] }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'hp', operation: 'addPercent', value: 0.30, targetTypes: ['ifv'] })]) }),
-    mwIFVGrenade: Object.freeze({ id: 'mwIFVGrenade', kind: 'SR', doctrine: 'mechanizedWarfare', order: 7, lane: 'ifv', name: 'Grenade Launcher', description: 'IFV may replace its Machine Gun Turret with a slower, harder-hitting medium-AOE Grenade Turret.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwIFVSurvivability'] }), immediateCapabilities: Object.freeze(['ifvGrenadeTurret']) }),
+    mwUnlockIFV: mechanizedResearch('mwUnlockIFV', 'ifv', 5, 'mwExpandedTransport', 'Unlock IFV',
+      'Unlocks the armed 10-seat IFV. Its machine gun fires on the move.', null, 'unit:ifv'),
+    mwIFVDamage: mechanizedResearch('mwIFVDamage', 'ifv', 6, 'mwUnlockIFV', 'Improved Firepower',
+      '+25% IFV damage.', { stat: 'damage', operation: 'addPercent', value: 0.25, targetTypes: ['ifv'] }),
+    mwIFVSurvivability: mechanizedResearch('mwIFVSurvivability', 'ifv', 7, 'mwIFVDamage', 'Improved Survivability',
+      '+20% IFV HP.', { stat: 'hp', operation: 'addPercent', value: 0.20, targetTypes: ['ifv'] }),
+    mwIFVGrenade: mechanizedResearch('mwIFVGrenade', 'ifv', 8, 'mwIFVSurvivability', 'Grenade Launcher',
+      'Replaces every IFV machine gun with a grenade launcher that deals area damage.', null, 'ifvGrenadeTurret'),
 
-    mwAPCExtraPassenger: Object.freeze({ id: 'mwAPCExtraPassenger', kind: 'SR', doctrine: 'mechanizedWarfare', order: 4, lane: 'apc-branch', name: 'Extra Passenger', description: 'APC carries 2 extra soldiers.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwAPCMobility'] }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] })]) }),
-    mwAPCMobileFortress: Object.freeze({ id: 'mwAPCMobileFortress', kind: 'SR', doctrine: 'mechanizedWarfare', order: 5, lane: 'apc-branch', name: 'Mobile Fortress', description: '+100% HP to APC.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwAPCExtraPassenger'] }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'hp', operation: 'addPercent', value: 1.00, targetTypes: ['apc'] })]) }),
+    mwSpecializedCrew: mechanizedResearch('mwSpecializedCrew', 'apc-branch', 5, 'mwExpandedTransport', 'Specialized Crew',
+      'Infantry trained with new APCs cost 40% less.', { stat: 'passengerCostMultiplier', operation: 'multiply', value: 0.60, targetTypes: ['apc'] }),
+    mwAPCExtraPassenger: mechanizedResearch('mwAPCExtraPassenger', 'apc-branch', 6, 'mwSpecializedCrew', 'Expanded Passenger Capacity',
+      '+2 APC seats, for 12 passengers.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] }),
+    mwAPCMobileFortress: mechanizedResearch('mwAPCMobileFortress', 'apc-branch', 7, 'mwAPCExtraPassenger', 'Mobile Fortress',
+      '+45% APC HP.', { stat: 'hp', operation: 'addPercent', value: 0.45, targetTypes: ['apc'] }),
+    mwSmokeRelease: mechanizedResearch('mwSmokeRelease', 'apc-branch', 8, 'mwAPCMobileFortress', 'Smoke Release',
+      `APCs shield friendly ground units from targeting within ${MECHANIZED_UNIT_BALANCE.smoke.radius} units for ${MECHANIZED_UNIT_BALANCE.smoke.duration}s on unload. Splash still hits.`, null, 'apcSmokeRelease'),
 
-    mwBetterArmour: Object.freeze({ id: 'mwBetterArmour', kind: 'SR', doctrine: 'mechanizedWarfare', order: 1, lane: 'armor', name: 'Better Armour', description: 'All Armoured Vehicles gain +10 percentage points damage reduction, on top of the default 20%.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare' }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'damageReduction', operation: 'add', value: 0.10, targetTags: ['armored-vehicle'] })]) }),
-    mwStrongerEngine: Object.freeze({ id: 'mwStrongerEngine', kind: 'SR', doctrine: 'mechanizedWarfare', order: 2, lane: 'armor', name: 'Stronger Engine', description: 'All Armoured Vehicles move +15% faster.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwBetterArmour'] }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'speed', operation: 'addPercent', value: 0.15, targetTags: ['armored-vehicle'] })]) }),
-    mwTorrentOfSteel: Object.freeze({ id: 'mwTorrentOfSteel', kind: 'SR', doctrine: 'mechanizedWarfare', order: 3, lane: 'armor', name: 'Torrent of Steel', description: 'Armoured Vehicles cost 20% less to build/train.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'mechanizedWarfare', research: ['mwStrongerEngine'] }), immediateModifiers: Object.freeze([Object.freeze({ stat: 'unitCostMultiplier', operation: 'multiply', value: 0.80, targetTags: ['armored-vehicle'] })]) }),
+    mwBetterArmour: mechanizedResearch('mwBetterArmour', 'armor', 1, null, 'Better Armour',
+      '+5 percentage points of armored vehicle damage reduction.', { stat: 'damageReduction', operation: 'add', value: 0.05, targetTags: ['armored-vehicle'] }),
+    mwStrongerEngine: mechanizedResearch('mwStrongerEngine', 'armor', 2, 'mwBetterArmour', 'Stronger Engine',
+      '+7% armored vehicle movement speed.', { stat: 'speed', operation: 'addPercent', value: 0.07, targetTags: ['armored-vehicle'] }),
+    mwBetterArmament: mechanizedResearch('mwBetterArmament', 'armor', 3, 'mwStrongerEngine', 'Better Armament',
+      '+8% armored vehicle damage against vehicles.', { stat: 'vehicleDamageBonus', operation: 'add', value: 0.08, targetTags: ['armored-vehicle'] }),
+    mwTorrentOfSteel: mechanizedResearch('mwTorrentOfSteel', 'armor', 4, 'mwBetterArmament', 'Torrent of Steel',
+      'Armored vehicles cost 10% less.', { stat: 'unitCostMultiplier', operation: 'multiply', value: 0.90, targetTags: ['armored-vehicle'] }),
+    mwCompositeArmour: mechanizedResearch('mwCompositeArmour', 'armor', 5, 'mwTorrentOfSteel', 'Composite Armour',
+      '+10 percentage points of armored vehicle damage reduction.', { stat: 'damageReduction', operation: 'add', value: 0.10, targetTags: ['armored-vehicle'] }),
+    mwHorsePack: mechanizedResearch('mwHorsePack', 'armor', 6, 'mwCompositeArmour', 'Horse Pack',
+      '+8% armored vehicle movement speed.', { stat: 'speed', operation: 'addPercent', value: 0.08, targetTags: ['armored-vehicle'] }),
+    mwWaveOfSteel: mechanizedResearch('mwWaveOfSteel', 'armor', 7, 'mwHorsePack', 'Wave of Steel',
+      'Reduces the current armored vehicle cost by another 15%.', { stat: 'unitCostMultiplier', operation: 'multiply', value: 0.85, targetTags: ['armored-vehicle'] }),
+    mwUltimateArmament: mechanizedResearch('mwUltimateArmament', 'armor', 8, 'mwWaveOfSteel', 'Ultimate Armament',
+      '+10% armored vehicle damage against vehicles.', { stat: 'vehicleDamageBonus', operation: 'add', value: 0.10, targetTags: ['armored-vehicle'] }),
 
     dwUnlockDroneHub: Object.freeze({ id: 'dwUnlockDroneHub', kind: 'SR', doctrine: 'droneWarfare', order: 1, lane: 'root', name: 'Unlock Drone Hub', description: 'Unlocks the $800 Drone Hub, the only facility capable of producing drones.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'droneWarfare' }), immediateCapabilities: Object.freeze(['building:droneHub']) }),
 

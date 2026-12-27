@@ -63,6 +63,7 @@
     game.energyFieldRevision = 0;
     game.energyFieldSignature = '';
     game.missileZones = [];
+    game.smokeZones = [];
     document.getElementById('app')?.classList.remove('missile-aiming', 'coordinate-picking', 'energy-aiming');
     document.getElementById('missileAimHud')?.classList.add('hidden');
     document.getElementById('coordinatePickerHud')?.classList.add('hidden');
