@@ -80,6 +80,7 @@
         { name: 'Convoy 3', basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0 }
       ],
       vehicleConfig: {
+        turret: 'machineGun',
         passengerComposition: {
           apc: { basic: MECHANIZED_UNIT_BALANCE.apc.transportCapacity, elite: 0 },
           ifv: { basic: MECHANIZED_UNIT_BALANCE.ifv.transportCapacity, elite: 0 }

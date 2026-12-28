@@ -19,6 +19,8 @@ for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
   new vm.Script(fs.readFileSync(path.join(ROOT, match[1]), 'utf8'), { filename:match[1] }).runInContext(standalone);
 }
 const markup = nodes.get('doctrineGuide').innerHTML;
+assert(nodes.get('groundTrainingTimes').textContent.includes('Basic Soldier 3s · Elite Soldier 5s · Tank 15s · SPG 12s · APC 12s · IFV 15s'));
+assert(nodes.get('airTrainingTimes').textContent.includes('Bomber 20s'));
 assert.equal((markup.match(/class="doctrine-card"/g) || []).length, 9);
 assert.equal((markup.match(/class="research-entry"/g) || []).length, vm.runInContext('Object.keys(SPECIALIZED_RESEARCH).length', c));
 for (const name of ['Capture zones', 'Define and use a convoy', 'Set up Automated Warfare', 'Save an Exosuit loadout']) assert(html.includes(name));

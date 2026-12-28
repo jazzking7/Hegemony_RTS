@@ -124,7 +124,8 @@ console.log('PASS private server assignments, public serialization, client hydra
 const authority = server.__RTS_DEBUG__;
 authority.game.players[0].money = 10000;
 for (const id of ['mechanizedWarfare', 'mwUnlockAPC', 'mwAPCSurvivability', 'mwAPCMobility',
-  'mwExpandedTransport', 'mwSpecializedCrew', 'mwAPCExtraPassenger', 'mwAPCMobileFortress', 'mwSmokeRelease']) {
+  'mwExpandedTransport', 'mwSmokeRelease', 'mwSpecializedCrew', 'mwAPCExtraPassenger', 'mwThickSmoke', 'mwAPCMobileFortress',
+  'mwUnlockIFV', 'mwIFVDamage', 'mwIFVSurvivability', 'mwIFVGrenade']) {
   assert(command('startResearch', [0, id]).ok, id);
   authority.updateResearch(id === 'mechanizedWarfare' ? 100 : 60);
 }
@@ -132,6 +133,10 @@ assert.equal(command('setVehiclePassengerComposition', [1, 'apc', { elite: 1 }])
 assert.notEqual(command('setVehiclePassengerComposition', [0, 'apc', { basic: 2, elite: 1 }]).ok, false);
 assert(command('trainUnits', [{ $entity: own.id }, 'apc', 1]).ok);
 assert.equal(own.queuePaidCosts.at(-1), 213);
+assert.equal(command('setIFVTurretConfiguration', [1, 'grenade']).ok, false);
+assert.equal(command('setIFVTurretConfiguration', [0, 'grenade']), true);
+assert(command('trainUnits', [{ $entity: own.id }, 'ifv', 1]).ok);
+assert.equal(command('setIFVTurretConfiguration', [0, 'machineGun']), true);
 const transport = authority.createUnit('apc', 0, 1300, 1300, { cargoRecords: [authority.createUnitRecord('elite', 0)] });
 const attacker = authority.createUnit('basic', 1, 1350, 1300);
 authority.unloadCargo(transport);
@@ -139,9 +144,12 @@ const world = vm.runInContext('({tick:2,world:PublicWorldState.pack(game)})', se
 client.receiveAgendaWorld(JSON.parse(JSON.stringify(world)));
 const replica = client.__RTS_DEBUG__;
 const clientBase = replica.game.entityById.get(own.id);
-assert.equal(replica.getQueuedTrainingTime(clientBase, 1), 20.35);
+assert(Math.abs(replica.getQueuedTrainingTime(clientBase, 1) - 14.6) < 1e-9);
 assert.equal(replica.getTrainingPackageCost(0, 'apc'), 213);
-assert.equal(replica.getTransportCapacityForType(0, 'apc'), 12);
+assert.equal(clientBase.queueBuildConfigs[2].turret, 'grenade');
+assert.equal(replica.getVehicleBuildConfiguration(0, 'ifv').turret, 'machineGun');
+assert.equal(replica.getTransportCapacityForType(0, 'apc'), 10);
 assert.equal(replica.game.smokeZones.length, 1);
+assert.equal(replica.game.smokeZones[0].duration, 1.2);
 assert.equal(replica.isValidTarget(replica.game.entityById.get(transport.id), replica.game.entityById.get(attacker.id)), false);
 console.log('PASS authoritative APC pricing, passenger timing, research and smoke replication');

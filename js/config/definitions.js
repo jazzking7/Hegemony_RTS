@@ -99,9 +99,9 @@
 
   const MECHANIZED_UNIT_BALANCE = Object.freeze({
     passengerTrainingFraction: 0.40,
-    smoke: Object.freeze({ radius: 90, duration: 0.75 }),
-    apc: Object.freeze({ cost: 150, hp: 650, speed: 88, radius: 14, trainTime: 15, transportCapacity: 8 }),
-    ifv: Object.freeze({ cost: 200, hp: 680, speed: 84, radius: 14, trainTime: 20, transportCapacity: 10,
+    smoke: Object.freeze({ radius: 90, duration: 0.75, thickDuration: 1.2 }),
+    apc: Object.freeze({ cost: 150, hp: 650, speed: 88, radius: 14, trainTime: 12, transportCapacity: 6 }),
+    ifv: Object.freeze({ cost: 200, hp: 680, speed: 84, radius: 14, trainTime: 15, transportCapacity: 10,
       machineGun: Object.freeze({ damage: 18, range: 175, cooldown: 0.34, projectileSpeed: 820 }),
       grenade: Object.freeze({ damage: 46, range: 185, cooldown: 1.15, projectileSpeed: 520, aoe: 52 })
     })
@@ -490,23 +490,23 @@
   const UNITS = {
     basic: {
       name: 'Basic Soldier', cost: 25, hp: 100, damage: 13, range: 95, speed: 30,
-      cooldown: 0.62, radius: 6, trainTime: 5, projectileSpeed: 760,
+      cooldown: 0.62, radius: 6, trainTime: 3, projectileSpeed: 760,
       description: 'Standard combat infantry.'
     },
     elite: {
       name: 'Elite Soldier', cost: 55, hp: 175, damage: 22, range: 112, speed: 50,
-      cooldown: 0.58, radius: 7, trainTime: 9, projectileSpeed: 800,
+      cooldown: 0.58, radius: 7, trainTime: 5, projectileSpeed: 800,
       description: 'Stronger infantry with better durability.'
     },
     tank: {
       name: 'Tank', cost: 160, hp: 750, damage: 62, range: 185, speed: 60,
-      cooldown: 1.15, radius: 15, trainTime: 20, projectileSpeed: 620, aoe: 28,
+      cooldown: 1.15, radius: 15, trainTime: 15, projectileSpeed: 620, aoe: 28,
       damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
       description: 'Very high HP, armored protection, and heavy direct fire.'
     },
     spg: {
       name: 'SPG', cost: 140, hp: 310, damage: 90, range: 420, minRange: 120, speed: 45,
-      cooldown: 2.25, radius: 13, trainTime: 18, projectileSpeed: 480, aoe: 75,
+      cooldown: 2.25, radius: 13, trainTime: 12, projectileSpeed: 480, aoe: 75,
       damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
       description: 'Long-range armored mobile artillery with splash.'
     },
@@ -516,7 +516,7 @@
       radius: MECHANIZED_UNIT_BALANCE.apc.radius, trainTime: MECHANIZED_UNIT_BALANCE.apc.trainTime, projectileSpeed: 0,
       transportCapacity: MECHANIZED_UNIT_BALANCE.apc.transportCapacity, damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
       aggroAttraction: true, researchRequirement: { research: 'mwUnlockAPC' },
-      description: 'Armored troop carrier. Draws enemy fire and emergency-unloads below 30% HP.'
+      description: `Armored carrier with ${MECHANIZED_UNIT_BALANCE.apc.transportCapacity} base seats. Draws fire and unloads below 30% HP. Research Smoke Release for cover.`
     },
     ifv: {
       name: 'IFV', cost: MECHANIZED_UNIT_BALANCE.ifv.cost, hp: MECHANIZED_UNIT_BALANCE.ifv.hp,
@@ -526,7 +526,7 @@
       projectileSpeed: MECHANIZED_UNIT_BALANCE.ifv.machineGun.projectileSpeed,
       transportCapacity: MECHANIZED_UNIT_BALANCE.ifv.transportCapacity, damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
       aggroAttraction: true, researchRequirement: { research: 'mwUnlockIFV' },
-      description: 'Armed armored transport. Draws fire and shoots while moving.'
+      description: `Armed transport with ${MECHANIZED_UNIT_BALANCE.ifv.transportCapacity} seats. Fires on the move with a machine gun or researched grenade launcher.`
     },
     hiveSoldier: {
       name: 'Hive Hunter', cost: 0, hp: 90, damage: 12, range: 82, speed: 104,
@@ -560,7 +560,7 @@
     },
     bomber: {
       name: 'Bomber', cost: 350, hp: 350, damage: 0, range: 0, speed: 255,
-      cooldown: 0, radius: 12, trainTime: 30, projectileSpeed: 0,
+      cooldown: 0, radius: 12, trainTime: 20, projectileSpeed: 0,
       bombDamage: 650, bombAoe: 175,
       description: 'Fast strike aircraft. Two base AA missile hits destroy it; damaged aircraft lose speed and must turn around at an Airbase.'
     },

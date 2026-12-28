@@ -221,7 +221,7 @@
     for (const zone of game.smokeZones) {
       if (!isVisible(zone, bounds)) continue;
       const { x, y, radius } = zone;
-      const progress = 1 - (zone.expiresAt - game.time) / MECHANIZED_UNIT_BALANCE.smoke.duration;
+      const progress = 1 - (zone.expiresAt - game.time) / zone.duration;
       ctx.save();
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -955,7 +955,7 @@
       ctx.beginPath(); ctx.moveTo(-13, -8); ctx.lineTo(-13, 8); ctx.moveTo(12, -8); ctx.lineTo(12, 8); ctx.stroke();
       ctx.fillStyle = '#0a181b'; ctx.beginPath(); ctx.arc(3, 0, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = color; ctx.stroke();
       ctx.fillStyle = color;
-      if (getIFVTurret(u.playerId) === 'grenade') { ctx.fillRect(6, -2.4, 14, 4.8); ctx.beginPath(); ctx.arc(21, 0, 3.2, 0, Math.PI * 2); ctx.fill(); }
+      if (getIFVTurret(u.playerId, u.configuration ?? null) === 'grenade') { ctx.fillRect(6, -2.4, 14, 4.8); ctx.beginPath(); ctx.arc(21, 0, 3.2, 0, Math.PI * 2); ctx.fill(); }
       else ctx.fillRect(7, -1.4, 18, 2.8);
     } else if (u.type === 'loiteringMunition') {
       // Tiny low-altitude dart. The narrow silhouette reinforces its disposable,

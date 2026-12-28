@@ -139,7 +139,7 @@
 
   function getEntityStat(entity, stat, fallback = 0) {
     if (!entity) return fallback;
-    const baseValue = getDefinitionBaseStat(entity.playerId, entity.kind, entity.type, stat, fallback);
+    const baseValue = getDefinitionBaseStat(entity.playerId, entity.kind, entity.type, stat, fallback, entity.configuration ?? null);
     const player = game.players[entity.playerId];
     const playerRevision = player?.modifierRevision || 0;
     const entityRevision = entity.modifierRevision || 0;
@@ -165,9 +165,9 @@
     return value;
   }
 
-  function getDefinitionBaseStat(playerId, kind, type, stat, fallback) {
+  function getDefinitionBaseStat(playerId, kind, type, stat, fallback, configuration) {
     if (kind === 'unit' && type === 'ifv') {
-      const weapon = MECHANIZED_UNIT_BALANCE.ifv[getIFVTurret(playerId)];
+      const weapon = MECHANIZED_UNIT_BALANCE.ifv[getIFVTurret(playerId, configuration)];
       if (Number.isFinite(weapon[stat])) return weapon[stat];
     }
     const value = getDefinition(kind, type)?.[stat];
@@ -189,6 +189,13 @@
     }
     const multiplier = Math.max(0, getDefinitionPlayerStat(playerId, 'unit', type, 'unitCostMultiplier', 1));
     return Math.max(0, Math.round(baseCost * multiplier * 100) / 100);
+  }
+
+  function getTrainingMultiplier(playerId, unitType = null) {
+    const context = unitType ? modifierContext('unit', unitType) : { kind: 'unit', type: null, tags: [] };
+    const time = getPlayerModifiedStat(playerId, 'trainingTimeMultiplier', 1, context);
+    const speed = getPlayerModifiedStat(playerId, 'trainingSpeedMultiplier', 1, context);
+    return time / speed;
   }
 
   function getUnitTrainingTime(playerId, type) {
@@ -392,7 +399,10 @@
 
   function getVehicleBuildConfiguration(playerId, type) {
     if (!TRANSPORT_UNIT_TYPES.includes(type)) return null;
-    return { passengerComposition: getVehiclePassengerComposition(playerId, type) };
+    return {
+      passengerComposition: getVehiclePassengerComposition(playerId, type),
+      ...(type === 'ifv' && { turret: getIFVTurret(playerId) })
+    };
   }
 
   function getVehiclePassengerCount(configuration) {
@@ -457,8 +467,18 @@
     return resolveModifierSources(baseValue, stat, modifierContext(entity.kind, entity.type), [player?.modifierSources, entity.modifierSources]);
   }
 
-  function getIFVTurret(playerId) {
-    return isResearchComplete(playerId, 'mwIFVGrenade') ? 'grenade' : 'machineGun';
+  function getIFVTurret(playerId, configuration = game.players[playerId]?.vehicleConfig) {
+    return configuration?.turret === 'grenade' && hasResearchCapability(playerId, 'ifvGrenadeTurret')
+      ? 'grenade' : 'machineGun';
+  }
+
+  function setIFVTurretConfiguration(playerId, turret) {
+    const player = game.players[playerId];
+    if (!player || !isDefinitionUnlocked(playerId, 'unit', 'ifv')) return false;
+    if (turret !== 'machineGun' && (turret !== 'grenade' || !hasResearchCapability(playerId, 'ifvGrenadeTurret'))) return false;
+    player.vehicleConfig ||= { passengerComposition: {} };
+    player.vehicleConfig.turret = turret;
+    return true;
   }
 
   function getUnitWeaponProfile(unit) {
@@ -473,14 +493,11 @@
       const hive = game.entityById.get(unit.parentHiveId);
       if (hive?.alive) damage *= getEntityStat(hive, 'hiveHunterDamageMultiplier', 1);
     }
-    const turret = unit.type === 'ifv' ? getIFVTurret(unit.playerId) : null;
+    const turret = unit.type === 'ifv' ? getIFVTurret(unit.playerId, unit.configuration ?? null) : null;
     return {
       ...def,
       ...(turret && { ...MECHANIZED_UNIT_BALANCE.ifv[turret], turret }),
       damage,
-      vehicleDamageBonus: def.tags.includes('armored-vehicle')
-        ? getDefinitionBaseStat(unit.playerId, 'unit', unit.type, 'damage', 0) * getEntityStat(unit, 'vehicleDamageBonus', 0)
-        : 0,
       range: getEntityStat(unit, 'range', def.range || 0),
       cooldown: getEntityStat(unit, 'cooldown', def.cooldown || 0)
     };

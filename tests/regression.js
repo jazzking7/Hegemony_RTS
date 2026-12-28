@@ -5,9 +5,9 @@ const path = require('path');
 const { bootProject, snapshot, simulate, snapshotHash } = require('./runtime-harness');
 
 const ROOT = path.resolve(__dirname, '..');
-// Balance & Progression V1 changes costs, timers and capital capacity.
+// Conventional and Mechanized Warfare training times change AI production.
 // Includes project state; verified against two independent seeded runs.
-const EXPECTED_BASELINE_HASH = 'f6c67a85f4bd5335d71e5e6567784bf44f4799a461e6c1421218f996cb1c38cf';
+const EXPECTED_BASELINE_HASH = 'f35e42f25edd0e727fe3202c472afaf2073492bc9a3d7703668b75f91ade1e52';
 
 function fresh(seed = 123456) {
   const context = bootProject(ROOT, seed);
@@ -139,7 +139,7 @@ test('research baseline remains 2 Capital slots / $500 DR / 100s DR / $100 SR / 
 
 const mechanizedCommon = ['mwUnlockAPC', 'mwAPCSurvivability', 'mwAPCMobility', 'mwExpandedTransport'];
 const mechanizedIFV = ['mwUnlockIFV', 'mwIFVDamage', 'mwIFVSurvivability', 'mwIFVGrenade'];
-const mechanizedAPC = ['mwSpecializedCrew', 'mwAPCExtraPassenger', 'mwAPCMobileFortress', 'mwSmokeRelease'];
+const mechanizedAPC = ['mwSmokeRelease', 'mwSpecializedCrew', 'mwAPCExtraPassenger', 'mwThickSmoke', 'mwAPCMobileFortress'];
 const mechanizedArmor = ['mwBetterArmour', 'mwStrongerEngine', 'mwBetterArmament', 'mwTorrentOfSteel',
   'mwCompositeArmour', 'mwHorsePack', 'mwWaveOfSteel', 'mwUltimateArmament'];
 
@@ -164,25 +164,26 @@ test('Mechanized research gates both branches and uses shared slots', () => {
       assert(d.startResearch(0, id).ok, id);
       if (chain[index + 1]) assert(!d.canStartResearch(0, chain[index + 1]).ok);
       d.updateResearch(60);
-      if (id === 'mwUnlockAPC') assert.equal(d.getTransportCapacityForType(0, 'apc'), 8);
+      if (id === 'mwUnlockAPC') assert.equal(d.getTransportCapacityForType(0, 'apc'), 6);
       if (id === 'mwAPCMobility') {
         assert(!d.canStartResearch(0, 'mwUnlockIFV').ok);
-        assert(!d.canStartResearch(0, 'mwSpecializedCrew').ok);
+        assert(!d.canStartResearch(0, 'mwSmokeRelease').ok);
       }
     }
   }
-  assert.equal(d.getTransportCapacityForType(0, 'apc'), 10);
-  for (let i = 0; i < mechanizedIFV.length; i++) {
-    assert(d.startResearch(0, mechanizedIFV[i]).ok);
+  assert.equal(d.getTransportCapacityForType(0, 'apc'), 8);
+  for (let i = 0; i < mechanizedAPC.length; i++) {
+    if (mechanizedIFV[i]) assert(d.startResearch(0, mechanizedIFV[i]).ok);
     assert(d.startResearch(0, mechanizedAPC[i]).ok);
-    assert.equal(d.game.players[0].research.active.length, 2);
+    assert.equal(d.game.players[0].research.active.length, mechanizedIFV[i] ? 2 : 1);
+    if (mechanizedAPC[i + 1]) assert(!d.canStartResearch(0, mechanizedAPC[i + 1]).ok);
     d.updateResearch(60);
   }
-  assert.equal(d.getTransportCapacityForType(0, 'apc'), 12);
+  assert.equal(d.getTransportCapacityForType(0, 'apc'), 10);
   assert.equal(d.getTransportCapacityForType(0, 'ifv'), 10);
 });
 
-test('Mechanized modifiers stack by stat and the grenade upgrade changes existing IFVs', () => {
+test('Mechanized modifiers stack by stat and the grenade upgrade unlocks a weapon choice', () => {
   const { debug: d } = fresh();
   d.completeResearch(0, 'mechanizedWarfare');
   for (const type of ['tank', 'spg', 'apc', 'ifv']) {
@@ -196,20 +197,28 @@ test('Mechanized modifiers stack by stat and the grenade upgrade changes existin
   for (const type of ['tank', 'spg', 'apc', 'ifv']) {
     const stat = key => d.getDefinitionPlayerStat(0, 'unit', type, key);
     assert(Math.abs(stat('damageReduction') - 0.35) < 1e-9);
+    assert(Math.abs(d.getUnitTrainingTime(0, type) - d.UNITS[type].trainTime * 0.85 / 1.15) < 1e-9);
+    assert.equal(stat('damage'), d.UNITS[type].damage * (type === 'ifv' ? 1.50 : 1.25));
     assert.equal(stat('speed'), d.UNITS[type].speed * (type === 'apc' ? 1.25 : 1.15));
     assert(Math.abs(d.getUnitCost(0, type) - d.UNITS[type].cost * 0.765) < 1e-9);
   }
-  assert.equal(d.getDefinitionPlayerStat(0, 'unit', 'apc', 'hp'), 1040);
-  assert.equal(d.getDefinitionPlayerStat(0, 'unit', 'ifv', 'hp'), 816);
-  assert.equal(d.getUnitTrainingTime(0, 'basic'), 5);
+  assert.equal(d.getDefinitionPlayerStat(0, 'unit', 'apc', 'hp'), 1072.5);
+  assert.equal(d.getDefinitionPlayerStat(0, 'unit', 'ifv', 'hp'), 850);
+  assert.equal(d.getUnitTrainingTime(0, 'basic'), 3);
   assert.equal(d.getUnitCost(0, 'elite'), 55);
-  const ifv = d.createUnit('ifv', 0, 1000, 1000);
-  assert.equal(d.getUnitWeaponProfile(ifv).damage, 18 * 1.32);
+  assert.equal(d.setIFVTurretConfiguration(0, 'grenade'), false);
+  const existing = d.createUnit('ifv', 0, 1000, 1000);
   d.completeResearch(0, 'mwIFVGrenade');
+  assert.equal(d.getVehicleBuildConfiguration(0, 'ifv').turret, 'machineGun');
+  assert(d.setIFVTurretConfiguration(0, 'grenade'));
+  const configuration = d.getVehicleBuildConfiguration(0, 'ifv');
+  assert(d.setIFVTurretConfiguration(0, 'machineGun'));
+  assert.equal(d.getUnitWeaponProfile(existing).damage, 18 * 1.50);
+  const ifv = d.createUnit('ifv', 0, 1000, 1000, { configuration });
   const profile = d.getUnitWeaponProfile(ifv);
   assert.equal(profile.turret, 'grenade');
   assert.equal(profile.aoe, 52);
-  assert.equal(profile.damage, 46 * 1.32);
+  assert.equal(profile.damage, 46 * 1.50);
   const tank = d.createUnit('tank', 1, 1100, 1000);
   const infantry = d.createUnit('basic', 1, 1100, 1013);
   d.rebuildSpatialHashes();
@@ -218,7 +227,7 @@ test('Mechanized modifiers stack by stat and the grenade upgrade changes existin
   shell.x = tank.x;
   d.updateProjectiles(0);
   assert(Math.abs(tank.hp - (750 - 46 * 1.50 * 0.8)) < 1e-9);
-  assert(Math.abs(infantry.hp - (100 - 46 * 1.32 * 0.75)) < 1e-9);
+  assert(Math.abs(infantry.hp - (100 - 46 * 1.50 * 0.75)) < 1e-9);
 });
 
 test('Mixed and empty transport packages use the saved composition, price and duration', () => {
@@ -229,15 +238,20 @@ test('Mixed and empty transport packages use the saved composition, price and du
   for (const id of ['mechanizedWarfare', ...mechanizedCommon, ...mechanizedArmor, ...mechanizedAPC, ...mechanizedIFV]) {
     d.completeResearch(0, id);
   }
+  assert(d.setIFVTurretConfiguration(0, 'grenade'));
   for (const type of ['apc', 'ifv']) {
     d.setVehiclePassengerComposition(0, type, { basic: 2, elite: 3 });
     const cost = type === 'apc' ? 243.75 : 368;
-    const time = type === 'apc' ? 27.55 : 31.8;
+    const time = (type === 'apc' ? 12 : 15) * 0.85 / 1.15 + 0.4 * (2 * 3 + 3 * 5);
+    const displayTime = Number(time.toFixed(3));
     assert.equal(d.getTrainingPackageCost(0, type), cost);
     assert(Math.abs(d.getTrainingPackageTime(0, type) - time) < 1e-9);
     context.setSelection(base);
     const html = context.document.getElementById('selectionContent').innerHTML;
-    assert(html.includes(`data-training-price="${type}">$${cost} · ${time}s`));
+    assert(html.includes(`data-training-price="${type}">$${cost} · ${displayTime}s`));
+    assert(html.includes('data-ifv-turret="grenade" aria-pressed="true"'));
+    assert(html.includes('Grenade Launcher · 69.00 DMG'));
+    assert(html.includes('1072.5 HP'));
     const before = player.money;
     d.trainUnits(base, type);
     assert.equal(before - player.money, cost);
@@ -245,22 +259,23 @@ test('Mixed and empty transport packages use the saved composition, price and du
     assert.equal(d.getTrainingPackageCost(0, type), d.getUnitCost(0, type));
     assert.equal(d.getTrainingPackageTime(0, type), d.getUnitTrainingTime(0, type));
     assert(Math.abs(d.getQueuedTrainingTime(base) - time) < 1e-9);
-    assert(context.renderTrainingQueue(base).includes(`$${cost} · ${time}s`));
+    assert(context.renderTrainingQueue(base).includes(`$${cost} · ${displayTime}s`));
     d.updateTraining(time - 0.01);
     assert.equal(base.queue.length, 1);
     d.updateTraining(0.02);
     assert.equal(base.queue.length, 0);
     const record = base.storedUnits.find(r => r.type === type);
+    if (type === 'ifv') assert.equal(record.configuration.turret, 'grenade');
     assert.deepEqual(Array.from(record.cargoRecords, r => r.type), ['basic', 'basic', 'elite', 'elite', 'elite']);
   }
   d.createBuilding('militaryCommand', 0, 1000, 1000);
   d.setVehiclePassengerComposition(0, 'apc', { basic: 2, elite: 3 });
-  assert(Math.abs(d.getTrainingPackageTime(0, 'apc') - 27.55 * 0.7) < 1e-9);
+  assert(Math.abs(d.getTrainingPackageTime(0, 'apc') - (12 * 0.85 / 1.15 + 8.4) * 0.7) < 1e-9);
 });
 
 test('APC smoke blocks direct targeting only inside the active area', () => {
   const { context, debug: d } = fresh();
-  for (const id of ['mechanizedWarfare', ...mechanizedCommon, ...mechanizedAPC]) d.completeResearch(0, id);
+  for (const id of ['mechanizedWarfare', ...mechanizedCommon, 'mwSmokeRelease']) d.completeResearch(0, id);
   const attacker = d.createUnit('basic', 1, 940, 1000);
   const ally = d.createUnit('basic', 0, 1000, 1000);
   const apc = d.createUnit('apc', 0, 1000, 1000, { cargoRecords: [d.createUnitRecord('basic', 0)] });
@@ -292,12 +307,15 @@ test('APC smoke blocks direct targeting only inside the active area', () => {
   assert.equal(d.game.smokeZones.length, 1);
   const second = d.createUnit('apc', 0, 1010, 1000, { cargoRecords: [d.createUnitRecord('basic', 0)] });
   d.game.time = 0.25;
+  for (const id of mechanizedAPC.slice(1, 4)) d.completeResearch(0, id);
   d.unloadCargo(second, true);
+  assert.equal(d.game.smokeZones[0].expiresAt, 0.75);
+  assert.equal(d.game.smokeZones[1].expiresAt, 1.45);
   assert.equal(d.game.smokeZones.length, 2);
   context.drawSmokeZones(context.getVisibleBounds(5000));
   d.game.time = 0.75;
   assert(!d.isValidTarget(ally, attacker));
-  d.game.time = 1;
+  d.game.time = 1.45;
   assert(d.isValidTarget(ally, attacker));
   d.update(1 / 30);
   assert.equal(d.game.smokeZones.length, 0);

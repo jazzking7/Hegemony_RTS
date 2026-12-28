@@ -363,6 +363,7 @@
       getDoctrineResearchStartedCount,
       getVehiclePassengerComposition,
       setVehiclePassengerComposition,
+      setIFVTurretConfiguration,
       getVehicleBuildConfiguration,
       getVehiclePassengerCount,
       getTrainingPackageCost,

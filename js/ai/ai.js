@@ -917,6 +917,9 @@
     let type;
     if (advancedGround.length && !emergency && Math.random() < 0.30) {
       type = choose(advancedGround);
+      if (type === 'ifv' && hasResearchCapability(player.id, 'ifvGrenadeTurret')) {
+        setIFVTurretConfiguration(player.id, choose(['machineGun', 'grenade']));
+      }
     } else {
       const weighted = Math.random();
       if (emergency) type = weighted < 0.30 ? 'basic' : weighted < 0.50 ? 'elite' : weighted < 0.78 ? 'tank' : 'spg';

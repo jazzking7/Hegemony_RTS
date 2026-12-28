@@ -10,7 +10,7 @@
   const DOCTRINE_RESEARCH = Object.freeze({
     mechanizedWarfare: Object.freeze({
       id: 'mechanizedWarfare', kind: 'DR', order: 1, name: 'Mechanized Warfare', configured: true, contentReady: true, cost: DOCTRINE_RESEARCH_BASE_COST, duration: DOCTRINE_RESEARCH_DURATION,
-      summary: 'Armored vehicles, troop transports, anti-vehicle weapons and smoke cover.',
+      summary: 'Armored vehicles, faster production, troop transports and smoke cover.',
       immediateEffects: Object.freeze(['15% shorter armored vehicle training time', '+7% armored vehicle damage', 'Vehicle configuration interface']),
       immediateModifiers: Object.freeze([
         Object.freeze({ stat: 'trainingTimeMultiplier', operation: 'multiply', value: 0.85, targetTags: ['armored-vehicle'] }),
@@ -75,60 +75,68 @@
     })
   });
 
-  function mechanizedResearch(id, lane, order, prerequisite, name, description, modifier, capability) {
+  function mechanizedResearch(id, lane, order, prerequisite, name, description, modifiers, capability) {
     return Object.freeze({
       id, lane, order, name, description, kind: 'SR', doctrine: 'mechanizedWarfare', configured: true,
       cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION,
       requirements: Object.freeze({ doctrine: 'mechanizedWarfare', ...(prerequisite && { research: [prerequisite] }) }),
-      ...(modifier && { immediateModifiers: Object.freeze([Object.freeze(modifier)]) }),
+      ...(modifiers && { immediateModifiers: Object.freeze([modifiers].flat().map(Object.freeze)) }),
       ...(capability && { immediateCapabilities: Object.freeze([capability]) })
     });
   }
 
   const SPECIALIZED_RESEARCH = Object.freeze({
     mwUnlockAPC: mechanizedResearch('mwUnlockAPC', 'apc-main', 1, null, 'Unlock APC',
-      'Unlocks the APC with 8 seats. It draws fire and unloads at its destination or below 30% HP.', null, 'unit:apc'),
-    mwAPCSurvivability: mechanizedResearch('mwAPCSurvivability', 'apc-main', 2, 'mwUnlockAPC', 'APC Survivability',
+      `${MECHANIZED_UNIT_BALANCE.apc.transportCapacity} seats. Draws fire and unloads at its destination or below 30% HP.`, null, 'unit:apc'),
+    mwAPCSurvivability: mechanizedResearch('mwAPCSurvivability', 'apc-main', 2, 'mwUnlockAPC', 'Survivability',
       '+15% APC HP.', { stat: 'hp', operation: 'addPercent', value: 0.15, targetTypes: ['apc'] }),
-    mwAPCMobility: mechanizedResearch('mwAPCMobility', 'apc-main', 3, 'mwAPCSurvivability', 'APC Mobility',
+    mwAPCMobility: mechanizedResearch('mwAPCMobility', 'apc-main', 3, 'mwAPCSurvivability', 'Mobility',
       '+10% APC movement speed.', { stat: 'speed', operation: 'addPercent', value: 0.10, targetTypes: ['apc'] }),
     mwExpandedTransport: mechanizedResearch('mwExpandedTransport', 'apc-main', 4, 'mwAPCMobility', 'Expanded Transport',
-      '+2 APC seats, for 10 passengers.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] }),
+      '+2 APC seats. Opens the IFV and APC branches.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] }),
 
     mwUnlockIFV: mechanizedResearch('mwUnlockIFV', 'ifv', 5, 'mwExpandedTransport', 'Unlock IFV',
-      'Unlocks the armed 10-seat IFV. Its machine gun fires on the move.', null, 'unit:ifv'),
+      `Unlocks the ${MECHANIZED_UNIT_BALANCE.ifv.transportCapacity}-seat IFV. Its machine gun fires on the move.`, null, 'unit:ifv'),
     mwIFVDamage: mechanizedResearch('mwIFVDamage', 'ifv', 6, 'mwUnlockIFV', 'Improved Firepower',
       '+25% IFV damage.', { stat: 'damage', operation: 'addPercent', value: 0.25, targetTypes: ['ifv'] }),
-    mwIFVSurvivability: mechanizedResearch('mwIFVSurvivability', 'ifv', 7, 'mwIFVDamage', 'Improved Survivability',
-      '+20% IFV HP.', { stat: 'hp', operation: 'addPercent', value: 0.20, targetTypes: ['ifv'] }),
+    mwIFVSurvivability: mechanizedResearch('mwIFVSurvivability', 'ifv', 7, 'mwIFVDamage', 'Survivability',
+      '+25% IFV HP.', { stat: 'hp', operation: 'addPercent', value: 0.25, targetTypes: ['ifv'] }),
     mwIFVGrenade: mechanizedResearch('mwIFVGrenade', 'ifv', 8, 'mwIFVSurvivability', 'Grenade Launcher',
-      'Replaces every IFV machine gun with a grenade launcher that deals area damage.', null, 'ifvGrenadeTurret'),
+      'Choose an area-damage grenade launcher for new IFVs at a Military Base.', null, 'ifvGrenadeTurret'),
 
-    mwSpecializedCrew: mechanizedResearch('mwSpecializedCrew', 'apc-branch', 5, 'mwExpandedTransport', 'Specialized Crew',
+    mwSmokeRelease: mechanizedResearch('mwSmokeRelease', 'apc-branch', 5, 'mwExpandedTransport', 'Smoke Release',
+      `Unloading an APC hides friendly ground units within ${MECHANIZED_UNIT_BALANCE.smoke.radius} units for ${MECHANIZED_UNIT_BALANCE.smoke.duration}s. Splash still hits.`, null, 'apcSmokeRelease'),
+    mwSpecializedCrew: mechanizedResearch('mwSpecializedCrew', 'apc-branch', 6, 'mwSmokeRelease', 'Specialized Crew',
       'Infantry trained with new APCs cost 40% less.', { stat: 'passengerCostMultiplier', operation: 'multiply', value: 0.60, targetTypes: ['apc'] }),
-    mwAPCExtraPassenger: mechanizedResearch('mwAPCExtraPassenger', 'apc-branch', 6, 'mwSpecializedCrew', 'Expanded Passenger Capacity',
-      '+2 APC seats, for 12 passengers.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] }),
-    mwAPCMobileFortress: mechanizedResearch('mwAPCMobileFortress', 'apc-branch', 7, 'mwAPCExtraPassenger', 'Mobile Fortress',
-      '+45% APC HP.', { stat: 'hp', operation: 'addPercent', value: 0.45, targetTypes: ['apc'] }),
-    mwSmokeRelease: mechanizedResearch('mwSmokeRelease', 'apc-branch', 8, 'mwAPCMobileFortress', 'Smoke Release',
-      `APCs shield friendly ground units from targeting within ${MECHANIZED_UNIT_BALANCE.smoke.radius} units for ${MECHANIZED_UNIT_BALANCE.smoke.duration}s on unload. Splash still hits.`, null, 'apcSmokeRelease'),
+    mwAPCExtraPassenger: mechanizedResearch('mwAPCExtraPassenger', 'apc-branch', 7, 'mwSpecializedCrew', 'Expanded Capacity',
+      '+2 APC seats, for 10 passengers.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] }),
+    mwThickSmoke: mechanizedResearch('mwThickSmoke', 'apc-branch', 8, 'mwAPCExtraPassenger', 'Thick Smoke',
+      `Extends APC smoke from ${MECHANIZED_UNIT_BALANCE.smoke.duration}s to ${MECHANIZED_UNIT_BALANCE.smoke.thickDuration}s.`, null, 'apcThickSmoke'),
+    mwAPCMobileFortress: mechanizedResearch('mwAPCMobileFortress', 'apc-branch', 9, 'mwThickSmoke', 'Mobile Fortress',
+      '+50% APC HP.', { stat: 'hp', operation: 'addPercent', value: 0.50, targetTypes: ['apc'] }),
 
     mwBetterArmour: mechanizedResearch('mwBetterArmour', 'armor', 1, null, 'Better Armour',
       '+5 percentage points of armored vehicle damage reduction.', { stat: 'damageReduction', operation: 'add', value: 0.05, targetTags: ['armored-vehicle'] }),
     mwStrongerEngine: mechanizedResearch('mwStrongerEngine', 'armor', 2, 'mwBetterArmour', 'Stronger Engine',
       '+7% armored vehicle movement speed.', { stat: 'speed', operation: 'addPercent', value: 0.07, targetTags: ['armored-vehicle'] }),
     mwBetterArmament: mechanizedResearch('mwBetterArmament', 'armor', 3, 'mwStrongerEngine', 'Better Armament',
-      '+8% armored vehicle damage against vehicles.', { stat: 'vehicleDamageBonus', operation: 'add', value: 0.08, targetTags: ['armored-vehicle'] }),
+      '+8% armored vehicle damage against all targets.', { stat: 'damage', operation: 'addPercent', value: 0.08, targetTags: ['armored-vehicle'] }),
     mwTorrentOfSteel: mechanizedResearch('mwTorrentOfSteel', 'armor', 4, 'mwBetterArmament', 'Torrent of Steel',
-      'Armored vehicles cost 10% less.', { stat: 'unitCostMultiplier', operation: 'multiply', value: 0.90, targetTags: ['armored-vehicle'] }),
+      '−10% armored vehicle cost and +7% training speed.', [
+        { stat: 'unitCostMultiplier', operation: 'multiply', value: 0.90, targetTags: ['armored-vehicle'] },
+        { stat: 'trainingSpeedMultiplier', operation: 'addPercent', value: 0.07, targetTags: ['armored-vehicle'] }
+      ]),
     mwCompositeArmour: mechanizedResearch('mwCompositeArmour', 'armor', 5, 'mwTorrentOfSteel', 'Composite Armour',
       '+10 percentage points of armored vehicle damage reduction.', { stat: 'damageReduction', operation: 'add', value: 0.10, targetTags: ['armored-vehicle'] }),
     mwHorsePack: mechanizedResearch('mwHorsePack', 'armor', 6, 'mwCompositeArmour', 'Horse Pack',
       '+8% armored vehicle movement speed.', { stat: 'speed', operation: 'addPercent', value: 0.08, targetTags: ['armored-vehicle'] }),
     mwWaveOfSteel: mechanizedResearch('mwWaveOfSteel', 'armor', 7, 'mwHorsePack', 'Wave of Steel',
-      'Reduces the current armored vehicle cost by another 15%.', { stat: 'unitCostMultiplier', operation: 'multiply', value: 0.85, targetTags: ['armored-vehicle'] }),
+      '−15% current armored vehicle cost and +8% training speed.', [
+        { stat: 'unitCostMultiplier', operation: 'multiply', value: 0.85, targetTags: ['armored-vehicle'] },
+        { stat: 'trainingSpeedMultiplier', operation: 'addPercent', value: 0.08, targetTags: ['armored-vehicle'] }
+      ]),
     mwUltimateArmament: mechanizedResearch('mwUltimateArmament', 'armor', 8, 'mwWaveOfSteel', 'Ultimate Armament',
-      '+10% armored vehicle damage against vehicles.', { stat: 'vehicleDamageBonus', operation: 'add', value: 0.10, targetTags: ['armored-vehicle'] }),
+      '+10% armored vehicle damage against all targets.', { stat: 'damage', operation: 'addPercent', value: 0.10, targetTags: ['armored-vehicle'] }),
 
     dwUnlockDroneHub: Object.freeze({ id: 'dwUnlockDroneHub', kind: 'SR', doctrine: 'droneWarfare', order: 1, lane: 'root', name: 'Unlock Drone Hub', description: 'Unlocks the $800 Drone Hub, the only facility capable of producing drones.', configured: true, cost: SPECIALIZED_RESEARCH_COST, duration: SPECIALIZED_RESEARCH_DURATION, requirements: Object.freeze({ doctrine: 'droneWarfare' }), immediateCapabilities: Object.freeze(['building:droneHub']) }),
 

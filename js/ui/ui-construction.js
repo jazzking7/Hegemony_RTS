@@ -171,11 +171,6 @@
     return game.buildings.some(b => isOperationalBuilding(b) && b.playerId === playerId && b.type === 'militaryCommand');
   }
 
-  function getTrainingMultiplier(playerId, unitType = null) {
-    const context = unitType ? modifierContext('unit', unitType) : { kind: 'unit', type: null, tags: [] };
-    return getPlayerModifiedStat(playerId, 'trainingTimeMultiplier', 1, context);
-  }
-
   function getStoredGroundUnitCount(playerId) {
     let total = 0;
     for (const b of game.buildings) {
@@ -486,9 +481,22 @@
     } else if (building.type === 'deathRayTower') set('[data-energy-beam-targets]', String(building.energyBeamTargetIds?.length || 0));
   }
 
-  function trainingPackageLabel(playerId, type) {
-    const cost = getTrainingPackageCost(playerId, type);
-    const time = getTrainingPackageTime(playerId, type);
+  function renderIFVTurretControls(playerId) {
+    const selected = getIFVTurret(playerId);
+    const unlocked = hasResearchCapability(playerId, 'ifvGrenadeTurret');
+    return `<div class="vehicle-config">
+      <div class="vehicle-config-copy"><strong>IFV weapon</strong><span>Applies to new orders</span></div>
+      <div class="vehicle-config-buttons">
+        <button type="button" data-ifv-turret="machineGun" aria-pressed="${selected === 'machineGun'}" class="${selected === 'machineGun' ? 'active' : ''}">MACHINE GUN</button>
+        <button type="button" data-ifv-turret="grenade" aria-pressed="${selected === 'grenade'}" class="${selected === 'grenade' ? 'active' : ''}"
+          title="${unlocked ? 'Area damage' : 'Research Grenade Launcher to unlock'}" ${unlocked ? '' : 'disabled'}>GRENADE LAUNCHER${unlocked ? '' : ' · LOCKED'}</button>
+      </div>
+    </div>`;
+  }
+
+  function trainingPackageLabel(playerId, type, configuration = null) {
+    const cost = getTrainingPackageCost(playerId, type, configuration);
+    const time = getTrainingPackageTime(playerId, type, configuration);
     return `$${cost.toLocaleString()} · ${Number(time.toFixed(3))}s`;
   }
 
@@ -507,15 +515,12 @@
     const stored = facility.storage[type] || 0;
     if (!definitionHasTag('unit', type, 'armored-vehicle')) return `stored ${stored} · ${UNITS[type].description}`;
     const stat = name => getDefinitionPlayerStat(playerId, 'unit', type, name);
-    const baseDamage = getDefinitionBaseStat(playerId, 'unit', type, 'damage', 0);
     const damage = stat('damage');
-    const againstVehicles = damage + baseDamage * stat('vehicleDamageBonus');
-    const stats = [`stored ${stored}`, `${Math.round(stat('hp'))} HP`, `${Number(stat('speed').toFixed(2))} speed`,
+    const stats = [`stored ${stored}`, `${Number(stat('hp').toFixed(2))} HP`, `${Number(stat('speed').toFixed(2))} speed`,
       `${Math.round(stat('damageReduction') * 100)}% reduction`];
     if (TRANSPORT_UNIT_TYPES.includes(type)) stats.push(`${getTransportCapacityForType(playerId, type)} seats`);
     if (type === 'ifv') stats.push(getIFVTurret(playerId) === 'grenade' ? 'Grenade Launcher' : 'Machine Gun');
     if (damage) stats.push(`${damage.toFixed(2)} DMG`);
-    if (againstVehicles > damage) stats.push(`${againstVehicles.toFixed(2)} vs vehicles`);
     return stats.join(' · ');
   }
 
@@ -560,12 +565,17 @@
         const price = root.querySelector(`[data-training-price="${type}"]`);
         node.textContent = price ? details : `${label} · ${details}`;
         if (price) price.textContent = label;
+        const trainingButton = root.querySelector(`[data-train="${type}"]`);
+        if (trainingButton) trainingButton.title = `${def.name} · ${label} · ${details}`;
         const packagePrice = root.querySelector(`[data-package-price="${type}"]`);
         if (packagePrice) packagePrice.textContent = label;
       } else {
         const config = (type === 'superFighter' || type === 'paratrooperPlane') ? getAircraftBuildConfiguration(facility.playerId, type) : null;
         const slots = getAirbaseAvailableSlots(facility);
-        node.textContent = `${moneyText(getTrainingPackageCost(facility.playerId, type, config))} · ready ${getAirbaseReadyCount(facility, type)} · ${slots} shared airframe slot${slots === 1 ? '' : 's'} open · ${def.description}`;
+        const label = trainingPackageLabel(facility.playerId, type, config);
+        const price = root.querySelector(`[data-training-price="${type}"]`);
+        if (price) price.textContent = label;
+        node.textContent = `${price ? '' : label + ' · '}ready ${getAirbaseReadyCount(facility, type)} · ${slots} shared airframe slot${slots === 1 ? '' : 's'} open · ${def.description}`;
       }
     });
     const queue = root.querySelector('[data-live-training-queue]');
@@ -746,7 +756,7 @@
               </div>
             </div>`;
           } else {
-            html += `<button class="action-button" data-train="${type}" ${getMaxTrainable(e, type) <= 0 ? 'disabled' : ''}>
+            html += `<button class="action-button" data-train="${type}" title="${unitDef.name} · ${label} · ${details}" ${getMaxTrainable(e, type) <= 0 ? 'disabled' : ''}>
               <span class="action-line"><span>TRAIN ${unitDef.name.toUpperCase()}</span><span data-training-price="${type}">${label}</span></span>
               <small data-live-training-copy="${type}">${details}</small>
             </button>`;
@@ -772,6 +782,7 @@
           html += `<div class="section-label">VEHICLE CONFIGURATION</div><div class="vehicle-config-stack">
             ${renderPassengerEditor('apc')}
             ${renderPassengerEditor('ifv')}
+            ${isDefinitionUnlocked(PLAYER_ID, 'unit', 'ifv') ? renderIFVTurretControls(PLAYER_ID) : ''}
           </div>`;
         }
         if (commandOnline) {
@@ -816,11 +827,12 @@
           const unitDef = UNITS[type];
           const buildConfig = (type === 'superFighter' || type === 'paratrooperPlane') ? getAircraftBuildConfiguration(PLAYER_ID, type) : null;
           const unitCost = getTrainingPackageCost(PLAYER_ID, type, buildConfig);
+          const label = trainingPackageLabel(PLAYER_ID, type, buildConfig);
           const ready = getAirbaseReadyCount(e, type);
           if (commandOnline) {
-            html += `<div class="train-row"><div class="train-copy"><strong>${unitDef.name}</strong><span data-live-training-copy="${type}">${moneyText(unitCost)} · ready ${ready} · ${availableSlots} shared airframe slot${availableSlots === 1 ? '' : 's'} open · ${unitDef.description}</span></div><div class="quick-buttons"><button type="button" data-train-amount="max" data-train-type="${type}" ${availableSlots <= 0 ? 'disabled' : ''}>MAX</button><button type="button" data-train-amount="10" data-train-type="${type}" ${availableSlots <= 0 ? 'disabled' : ''}>10</button><button type="button" data-train-amount="5" data-train-type="${type}" ${availableSlots <= 0 ? 'disabled' : ''}>5</button><button type="button" data-train-amount="1" data-train-type="${type}" ${availableSlots <= 0 ? 'disabled' : ''}>1</button></div></div>`;
+            html += `<div class="train-row"><div class="train-copy"><strong>${unitDef.name}</strong><span data-live-training-copy="${type}">${label} · ready ${ready} · ${availableSlots} shared airframe slot${availableSlots === 1 ? '' : 's'} open · ${unitDef.description}</span></div><div class="quick-buttons"><button type="button" data-train-amount="max" data-train-type="${type}" ${availableSlots <= 0 ? 'disabled' : ''}>MAX</button><button type="button" data-train-amount="10" data-train-type="${type}" ${availableSlots <= 0 ? 'disabled' : ''}>10</button><button type="button" data-train-amount="5" data-train-type="${type}" ${availableSlots <= 0 ? 'disabled' : ''}>5</button><button type="button" data-train-amount="1" data-train-type="${type}" ${availableSlots <= 0 ? 'disabled' : ''}>1</button></div></div>`;
           } else {
-            html += `<button class="action-button" data-train="${type}" ${(game.players[PLAYER_ID].money < unitCost || availableSlots <= 0) ? 'disabled' : ''}><span class="action-line"><span>TRAIN ${unitDef.name.toUpperCase()}</span><span>${moneyText(unitCost)}</span></span><small data-live-training-copy="${type}">${availableSlots > 0 ? `${availableSlots} shared airframe slot${availableSlots === 1 ? '' : 's'} open` : `AIRBASE AT ${aircraftCap}-AIRCRAFT LIMIT`} · ${unitDef.description}</small></button>`;
+            html += `<button class="action-button" data-train="${type}" ${(game.players[PLAYER_ID].money < unitCost || availableSlots <= 0) ? 'disabled' : ''}><span class="action-line"><span>TRAIN ${unitDef.name.toUpperCase()}</span><span data-training-price="${type}">${label}</span></span><small data-live-training-copy="${type}">${availableSlots > 0 ? `${availableSlots} shared airframe slot${availableSlots === 1 ? '' : 's'} open` : `AIRBASE AT ${aircraftCap}-AIRCRAFT LIMIT`} · ${unitDef.description}</small></button>`;
           }
         }
 
@@ -1120,6 +1132,11 @@
         targetX: Number(els.selectionContent.querySelector('[data-aw-air-x]')?.value), targetY: Number(els.selectionContent.querySelector('[data-aw-air-y]')?.value)
       });
       commitSelectionEditor(() => result, () => { renderSelectionPanel(); refreshBuildButtons(); });
+    });
+    els.selectionContent.querySelectorAll('[data-ifv-turret]').forEach(button => {
+      button.addEventListener('click', () => {
+        commitSelectionEditor(() => setIFVTurretConfiguration(PLAYER_ID, button.dataset.ifvTurret), renderSelectionPanel, button);
+      });
     });
     els.selectionContent.querySelectorAll('[data-save-passengers]').forEach(button => {
       button.addEventListener('click', () => {
@@ -1662,7 +1679,8 @@
   function getProgressionPanelKey(e) {
     const key = [e.id, e.constructionState || 'operational', e.level || 1, e.levelUpgrade?.targetLevel || 0];
     if (e.type === 'militaryBase' && e.playerId === PLAYER_ID) {
-      // Rebuild the passenger editors when research unlocks a transport or changes its seat limit.
+      // Rebuild the editors when research changes the available seats or weapons.
+      key.push(hasResearchCapability(PLAYER_ID, 'ifvGrenadeTurret'), getIFVTurret(PLAYER_ID));
       for (const type of TRANSPORT_UNIT_TYPES) {
         key.push(isDefinitionUnlocked(PLAYER_ID, 'unit', type) ? getTransportCapacityForType(PLAYER_ID, type) : 0);
       }

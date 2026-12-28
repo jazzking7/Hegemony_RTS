@@ -219,7 +219,7 @@
       const state = complete ? 'COMPLETED' : running ? 'RESEARCHING' : !requirementsMet ? 'LOCKED' : check.ok ? 'AVAILABLE' : (check.reason || 'LOCKED').toUpperCase();
       const cost = getResearchCost(PLAYER_ID, id, selectedProviderId);
       const duration = getResearchDuration(PLAYER_ID, id, selectedProviderId);
-      return `<article class="tech-node ${complete ? 'complete' : ''} ${running ? 'researching' : ''}">
+      return `<article class="tech-node ${complete ? 'complete' : ''} ${running ? 'researching' : ''}" title="${escapeHtml(def.description || def.name)}">
         <div class="tech-node-head"><strong>${escapeHtml(def.name)}</strong><span>${state}</span></div>
         ${def.description ? `<p>${escapeHtml(def.description)}</p>` : ''}
         <div class="tech-node-meta"><span>${moneyText(cost)}</span><span>${formatResearchTime(duration)}</span></div>

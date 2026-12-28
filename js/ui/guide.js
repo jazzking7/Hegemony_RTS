@@ -2,9 +2,9 @@
 
 const DOCTRINE_GUIDE = Object.freeze({
   mechanizedWarfare: {
-    use:'Train Tanks, SPGs, APCs and IFVs faster. The armament upgrades boost damage against these four vehicles, including splash hits.',
-    later:'Expanded Transport opens both branches. The IFV carries 10 soldiers and upgrades to a grenade launcher. The APC reaches 12 seats and can deploy smoke when unloading. Incoming projectiles and area attacks still hit units in smoke.',
-    tip:`Save a passenger mix at a Military Base. The package costs the vehicle price plus the infantry price. Specialized Crew discounts APC passengers. Training takes the vehicle time plus ${MECHANIZED_UNIT_BALANCE.passengerTrainingFraction * 100}% of the combined infantry training times. Empty transports take only the vehicle time.`
+    use:'Train Tanks, SPGs, APCs and IFVs faster. Armament upgrades increase damage against all targets, including splash hits.',
+    later:`Expanded Transport opens both branches. APCs start with ${UNITS.apc.transportCapacity} seats and gain two more with each capacity upgrade. IFVs carry ${UNITS.ifv.transportCapacity}. After Grenade Launcher research, choose a weapon for new IFVs at a Military Base. Smoke hides friendly ground units from direct targeting. Incoming projectiles and area attacks still hit.`,
+    tip:`Torrent and Wave add their training speed bonuses together. Save a passenger mix at a Military Base. The package costs the vehicle price plus the infantry price. Specialized Crew discounts APC passengers. Training takes the vehicle time plus ${MECHANIZED_UNIT_BALANCE.passengerTrainingFraction * 100}% of the combined infantry training times. Empty transports take only the vehicle time.`
   },
   droneWarfare: { use:'Produce expendable strikes and support manned aircraft with unmanned escorts.', later:'Drone Hubs, Loitering Munitions, Loyal Wingmen, bulk production and drone upgrades.', tip:'Research the Drone Hub and the drone you want. Deploy munitions from the hub; Wingmen move through the network to eligible Airbases.' },
   advancedEngineering: { use:'Improve long-term research, repairs, and building upgrades.', later:'Engineering Complexes and Engineers, Research Centers with shared slots, stronger onsite upgrades, replenishment and automatic upgrade work.', tip:'For more research capacity, follow the Research Center branch. For repairs, unlock a Complex and train Engineers.' },
@@ -78,6 +78,10 @@ function renderDoctrineGuide() {
 }
 for (const [id,group] of [['guideBasics','basics'],['guideTerritory','territory'],['guideAdvanced','advanced']]) {
   document.getElementById(id).innerHTML=FIELD_LESSONS.filter(lesson=>lesson.group===group).map(fieldLessonMarkup).join('');
+}
+for (const [id, types] of [['groundTrainingTimes', ['basic', 'elite', 'tank', 'spg', 'apc', 'ifv']], ['airTrainingTimes', ['bomber']]]) {
+  const times = types.map(type => `${UNITS[type].name} ${UNITS[type].trainTime}s`);
+  document.getElementById(id).textContent = `Base training times before bonuses and passengers · ${times.join(' · ')}`;
 }
 document.getElementById('guideCaptureDiagram').innerHTML=captureDiagramMarkup();
 document.getElementById('guideObjective').innerHTML=fieldObjectiveMarkup();
