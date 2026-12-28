@@ -493,26 +493,12 @@
       }
     }
     if (options.routine) for (const type of groundTypes) for (const record of selectedRecords[type]) tagAutomationRecord(record, options.routine);
-    const passengerPool = [];
-    for (const type of groundTypes) {
-      const baseType = getGroundDefinitionBaseType(playerId, type);
-      if (!INFANTRY_UNIT_TYPES.includes(baseType)) continue;
-      passengerPool.push(...selectedRecords[type]);
-      selectedRecords[type] = [];
-    }
-    for (const type of TRANSPORT_UNIT_TYPES) {
-      for (const vehicleRecord of selectedRecords[type] || []) {
-        while (passengerPool.length && (vehicleRecord.cargoRecords?.length || 0) < getTransportCapacityForType(playerId, type)) loadCargoRecord(vehicleRecord, passengerPool.shift(), playerId);
-      }
-    }
-    for (const record of passengerPool) {
-      const key = record.variantId && selectedRecords[record.variantId] ? record.variantId : record.type;
-      (selectedRecords[key] ||= []).push(record);
-    }
+    const remaining = packSelectedCargo(playerId, groundTypes.flatMap(type => selectedRecords[type]));
     let launched = 0;
     let spawnIndex = 0;
     for (const type of groundTypes) {
       for (const record of selectedRecords[type] || []) {
+        if (!remaining.has(record)) continue;
         const ring = 46 + Math.floor(spawnIndex / 12) * 18;
         const angle = (spawnIndex % 12) / 12 * Math.PI * 2;
         const unit = createUnitFromRecord(record, base.x + Math.cos(angle) * ring, base.y + Math.sin(angle) * ring);

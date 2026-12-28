@@ -438,6 +438,8 @@
   function updateDeathRayTower(tower, dt) {
     ensureEnergyBuildingState(tower);
     const previousMultipliers = tower.energyBeamAttackMultipliers || {};
+    const previousSlow = tower.energyBeamSlowResistance || {};
+    tower.energyBeamSlowResistance = {};
     tower.energyBeamTargetIds = [];
     tower.energyBeamAttackMultipliers = {};
     if (!tower.energyPowered) return;
@@ -455,7 +457,14 @@
       const mult = Number(previousMultipliers[key]) || initiationMultiplier;
       tower.energyBeamAttackMultipliers[key] = mult;
       applyDamage(target, stats.dps * mult * dt, tower.playerId);
-      if (stats.slow > 0 && target.kind === 'unit') target.deathRaySlowUntil = Math.max(target.deathRaySlowUntil || 0, game.time + 0.20);
+      if (stats.slow > 0 && target.kind === 'unit') {
+        // One roll on beam acquisition, even though damage ticks every frame.
+        const resisted = previousSlow[key] ?? resistsMovementEffect(target, tower.playerId);
+        tower.energyBeamSlowResistance[key] = resisted;
+        if (!resisted) {
+          target.deathRaySlowUntil = Math.max(target.deathRaySlowUntil || 0, game.time + 0.20);
+        }
+      }
     }
   }
 

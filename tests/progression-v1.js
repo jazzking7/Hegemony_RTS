@@ -31,7 +31,7 @@ test('approved configurations and every timed structure',()=>{
   const expected={
     basic:[25,100,30,95,3], elite:[55,175,50,112,5], tank:[160,750,60,185,15],
     spg:[140,310,45,420,12], bomber:[350,350,255,0,20],
-    apc:[150,650,88,0,12], ifv:[200,680,84,175,15]
+    apc:[150,650,88,0,12], landcruiser:[180,845,88,0,18], ifv:[200,680,84,225,15]
   };
   for (const [type,stats] of Object.entries(expected)) { const u=d.UNITS[type]; assert.deepEqual([u.cost,u.hp,u.speed,u.range,u.trainTime],stats); }
   assert.equal(d.BUILDINGS.airDefense.range,650);

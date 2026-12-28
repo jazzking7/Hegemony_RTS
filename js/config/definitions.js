@@ -97,13 +97,21 @@
   const CAPITAL_EMERGENCY_AA_SALVO = 4;
   const CAPITAL_EMERGENCY_AA_COOLDOWN = 4;
 
+  const APC_BALANCE = Object.freeze({ cost: 150, hp: 650, speed: 88, radius: 14, trainTime: 12, transportCapacity: 6, armoredCargoCapacity: 0 });
   const MECHANIZED_UNIT_BALANCE = Object.freeze({
+    armoredCargoTypes: Object.freeze(['tank', 'spg']),
+    counterStunChance: 0.50,
+    spearhead: Object.freeze({ radius: 30, damageMultiplier: 1.30 }),
+    rageRunner: Object.freeze({ missingHpStep: 0.20, speedPerStep: 0.07, maxSteps: 4 }),
     passengerTrainingFraction: 0.40,
     smoke: Object.freeze({ radius: 90, duration: 0.75, thickDuration: 1.2 }),
-    apc: Object.freeze({ cost: 150, hp: 650, speed: 88, radius: 14, trainTime: 12, transportCapacity: 6 }),
-    ifv: Object.freeze({ cost: 200, hp: 680, speed: 84, radius: 14, trainTime: 15, transportCapacity: 10,
-      machineGun: Object.freeze({ damage: 18, range: 175, cooldown: 0.34, projectileSpeed: 820 }),
-      grenade: Object.freeze({ damage: 46, range: 185, cooldown: 1.15, projectileSpeed: 520, aoe: 52 })
+    apc: APC_BALANCE,
+    landcruiser: Object.freeze({
+      ...APC_BALANCE, cost: 180, hp: APC_BALANCE.hp * 1.30, trainTime: 18, armoredCargoCapacity: 1
+    }),
+    ifv: Object.freeze({ cost: 200, hp: 680, speed: 84, radius: 14, trainTime: 15, transportCapacity: 10, armoredCargoCapacity: 0,
+      machineGun: Object.freeze({ damage: 28, range: 225, cooldown: 0.34, projectileSpeed: 820, aoe: 35 }),
+      grenade: Object.freeze({ damage: 92, range: 175, cooldown: 0.75, projectileSpeed: 520, aoe: 75 })
     })
   });
 
@@ -511,22 +519,28 @@
       description: 'Long-range armored mobile artillery with splash.'
     },
     apc: {
-      name: 'APC', cost: MECHANIZED_UNIT_BALANCE.apc.cost, hp: MECHANIZED_UNIT_BALANCE.apc.hp,
-      damage: 0, range: 0, speed: MECHANIZED_UNIT_BALANCE.apc.speed, cooldown: 0,
-      radius: MECHANIZED_UNIT_BALANCE.apc.radius, trainTime: MECHANIZED_UNIT_BALANCE.apc.trainTime, projectileSpeed: 0,
-      transportCapacity: MECHANIZED_UNIT_BALANCE.apc.transportCapacity, damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
+      name: 'APC', damage: 0, range: 0, cooldown: 0, projectileSpeed: 0,
+      ...MECHANIZED_UNIT_BALANCE.apc, damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
       aggroAttraction: true, researchRequirement: { research: 'mwUnlockAPC' },
       description: `Armored carrier with ${MECHANIZED_UNIT_BALANCE.apc.transportCapacity} base seats. Draws fire and unloads below 30% HP. Research Smoke Release for cover.`
+    },
+    landcruiser: {
+      ...MECHANIZED_UNIT_BALANCE.landcruiser,
+      name: 'Landcruiser', damage: 0, range: 0, cooldown: 0, projectileSpeed: 0,
+      damageReduction: ARMORED_BASE_DAMAGE_REDUCTION, aggroAttraction: true,
+      researchRequirement: { research: 'mwUnlockLandcruiser' },
+      description: 'Unarmed carrier with separate infantry and Tank or SPG bays. Draws fire and unloads below 30% HP.'
     },
     ifv: {
       name: 'IFV', cost: MECHANIZED_UNIT_BALANCE.ifv.cost, hp: MECHANIZED_UNIT_BALANCE.ifv.hp,
       damage: MECHANIZED_UNIT_BALANCE.ifv.machineGun.damage, range: MECHANIZED_UNIT_BALANCE.ifv.machineGun.range,
       speed: MECHANIZED_UNIT_BALANCE.ifv.speed, cooldown: MECHANIZED_UNIT_BALANCE.ifv.machineGun.cooldown,
       radius: MECHANIZED_UNIT_BALANCE.ifv.radius, trainTime: MECHANIZED_UNIT_BALANCE.ifv.trainTime,
-      projectileSpeed: MECHANIZED_UNIT_BALANCE.ifv.machineGun.projectileSpeed,
-      transportCapacity: MECHANIZED_UNIT_BALANCE.ifv.transportCapacity, damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
+      projectileSpeed: MECHANIZED_UNIT_BALANCE.ifv.machineGun.projectileSpeed, aoe: MECHANIZED_UNIT_BALANCE.ifv.machineGun.aoe,
+      transportCapacity: MECHANIZED_UNIT_BALANCE.ifv.transportCapacity, armoredCargoCapacity: MECHANIZED_UNIT_BALANCE.ifv.armoredCargoCapacity,
+      damageReduction: ARMORED_BASE_DAMAGE_REDUCTION,
       aggroAttraction: true, researchRequirement: { research: 'mwUnlockIFV' },
-      description: `Armed transport with ${MECHANIZED_UNIT_BALANCE.ifv.transportCapacity} seats. Fires on the move with a machine gun or researched grenade launcher.`
+      description: `Armed transport with ${MECHANIZED_UNIT_BALANCE.ifv.transportCapacity} seats. Fires on the move with a Machine Cannon or researched Grenade Launcher.`
     },
     hiveSoldier: {
       name: 'Hive Hunter', cost: 0, hp: 90, damage: 12, range: 82, speed: 104,

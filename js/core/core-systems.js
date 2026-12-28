@@ -93,9 +93,8 @@
     return true;
   }
 
-  function resolveModifierSources(baseValue, stat, context, sourceMaps) {
+  function resolveModifierSources(baseValue, stat, context, sourceMaps, additivePercent = 0) {
     let additive = 0;
-    let additivePercent = 0;
     let multiplier = 1;
     let overrideValue = null;
     let minimum = -Infinity;
@@ -137,6 +136,14 @@
     return value;
   }
 
+  function getRageRunnerBonus(unit) {
+    if (unit.type !== 'ifv' || !hasResearchCapability(unit.playerId, 'ifvRageRunner') || !unit.maxHp) return 0;
+    const { missingHpStep, speedPerStep, maxSteps } = MECHANIZED_UNIT_BALANCE.rageRunner;
+    const missing = 1 - unit.hp / unit.maxHp;
+    const steps = clamp(Math.floor(missing / missingHpStep + 1e-9), 0, maxSteps);
+    return steps * speedPerStep;
+  }
+
   function getEntityStat(entity, stat, fallback = 0) {
     if (!entity) return fallback;
     const baseValue = getDefinitionBaseStat(entity.playerId, entity.kind, entity.type, stat, fallback, entity.configuration ?? null);
@@ -150,7 +157,8 @@
     const cached = entity.modifierCache?.get(key);
     if (!dynamicFragmentSlow && !dynamicDeathRaySlow && !dynamicAdvancedInfantry && cached?.playerRevision === playerRevision && cached?.entityRevision === entityRevision) return cached.value;
     const context = modifierContext(entity.kind, entity.type);
-    let value = resolveModifierSources(baseValue, stat, context, [player?.modifierSources, entity.modifierSources]);
+    const rageBonus = stat === 'speed' ? getRageRunnerBonus(entity) : 0;
+    let value = resolveModifierSources(baseValue, stat, context, [player?.modifierSources, entity.modifierSources], rageBonus);
     if (dynamicFragmentSlow) value = Math.max(0, value - baseValue * getFragmentedZoneSlow(entity));
     if (dynamicDeathRaySlow) value = Math.max(0, value - baseValue * getDeathRaySlow(entity));
     if (dynamicAdvancedInfantry) {
@@ -359,41 +367,49 @@
     return Math.max(0, Math.floor(getDefinitionPlayerStat(playerId, 'unit', type, 'transportCapacity', UNITS[type]?.transportCapacity || 0)));
   }
 
-  function getVehiclePassengerComposition(playerId, type) {
-    if (!TRANSPORT_UNIT_TYPES.includes(type)) return {};
-    const player = game.players[playerId];
-    player.vehicleConfig ||= { passengerComposition: {} };
-    player.vehicleConfig.passengerComposition ||= {};
-    const defaults = { basic: UNITS[type].transportCapacity };
-    const source = player.vehicleConfig.passengerComposition[type] || defaults;
-    const capacity = getTransportCapacityForType(playerId, type);
-    const result = Object.fromEntries(INFANTRY_UNIT_TYPES.map(infantryType => [infantryType, 0]));
-    let remaining = capacity;
-    for (const infantryType of INFANTRY_UNIT_TYPES) {
-      const desired = Math.max(0, Math.floor(Number(source[infantryType]) || 0));
-      const amount = Math.min(desired, remaining);
-      result[infantryType] = amount;
-      remaining -= amount;
+  function getArmoredCargoCapacity(playerId, type) {
+    return getDefinitionPlayerStat(playerId, 'unit', type, 'armoredCargoCapacity', 0);
+  }
+
+  function getCargoGroups(playerId, type) {
+    const groups = [{
+      label: 'Infantry', types: INFANTRY_UNIT_TYPES, capacity: getTransportCapacityForType(playerId, type),
+      costStat: 'passengerCostMultiplier'
+    }];
+    if (UNITS[type].capabilities.armoredCargo) {
+      groups.push({
+        label: 'Armor', types: MECHANIZED_UNIT_BALANCE.armoredCargoTypes, capacity: getArmoredCargoCapacity(playerId, type),
+        costStat: 'armoredCargoCostMultiplier'
+      });
+    }
+    return groups;
+  }
+
+  function normalizeVehicleCargo(playerId, type, composition) {
+    const result = {};
+    for (const group of getCargoGroups(playerId, type)) {
+      let remaining = group.capacity;
+      for (const cargoType of group.types) {
+        const desired = Math.max(0, Math.floor(Number(composition?.[cargoType]) || 0));
+        result[cargoType] = Math.min(desired, remaining);
+        remaining -= result[cargoType];
+      }
     }
     return result;
   }
 
+  function getVehiclePassengerComposition(playerId, type) {
+    if (!TRANSPORT_UNIT_TYPES.includes(type)) return {};
+    const source = game.players[playerId].vehicleConfig?.passengerComposition?.[type] || { basic: UNITS[type].transportCapacity };
+    return normalizeVehicleCargo(playerId, type, source);
+  }
+
   function setVehiclePassengerComposition(playerId, type, composition) {
-    if (!TRANSPORT_UNIT_TYPES.includes(type)) return false;
     const player = game.players[playerId];
-    if (!player) return false;
-    const capacity = getTransportCapacityForType(playerId, type);
-    const normalized = Object.fromEntries(INFANTRY_UNIT_TYPES.map(infantryType => [infantryType, 0]));
-    let remaining = capacity;
-    for (const infantryType of INFANTRY_UNIT_TYPES) {
-      const desired = Math.max(0, Math.floor(Number(composition?.[infantryType]) || 0));
-      const amount = Math.min(desired, remaining);
-      normalized[infantryType] = amount;
-      remaining -= amount;
-    }
-    player.vehicleConfig ||= { passengerComposition: {} };
+    if (!player || !TRANSPORT_UNIT_TYPES.includes(type)) return false;
+    player.vehicleConfig ||= {};
     player.vehicleConfig.passengerComposition ||= {};
-    player.vehicleConfig.passengerComposition[type] = normalized;
+    player.vehicleConfig.passengerComposition[type] = normalizeVehicleCargo(playerId, type, composition);
     return true;
   }
 
@@ -406,12 +422,13 @@
   }
 
   function getVehiclePassengerCount(configuration) {
-    return INFANTRY_UNIT_TYPES.reduce((sum, type) => sum + Math.max(0, Math.floor(Number(configuration?.passengerComposition?.[type]) || 0)), 0);
+    const types = [...INFANTRY_UNIT_TYPES, ...MECHANIZED_UNIT_BALANCE.armoredCargoTypes];
+    return types.reduce((sum, type) => sum + Math.max(0, Math.floor(Number(configuration?.passengerComposition?.[type]) || 0)), 0);
   }
 
-  function getPassengerTrainingTotal(playerId, configuration, getValue) {
-    return INFANTRY_UNIT_TYPES.reduce((total, type) => {
-      const count = Math.max(0, Math.floor(Number(configuration?.passengerComposition?.[type]) || 0));
+  function getCargoTotal(playerId, composition, types, getValue) {
+    return types.reduce((total, type) => {
+      const count = Math.max(0, Math.floor(Number(composition?.[type]) || 0));
       return total + count * getValue(playerId, type);
     }, 0);
   }
@@ -421,21 +438,29 @@
     if (buildConfiguration?.advancedInfantry) total += Math.max(0, Number(buildConfiguration.extraCost) || 0);
     if (type === 'paratrooperPlane') {
       const config = buildConfiguration || getAircraftBuildConfiguration(playerId, type);
-      return total + getPassengerTrainingTotal(playerId, config, getUnitCost);
+      return total + getCargoTotal(playerId, config.passengerComposition, INFANTRY_UNIT_TYPES, getUnitCost);
     }
     if (!TRANSPORT_UNIT_TYPES.includes(type)) return total;
-    const config = buildConfiguration || getVehicleBuildConfiguration(playerId, type);
-    const passengerCost = getPassengerTrainingTotal(playerId, config, getUnitCost);
-    const multiplier = getDefinitionPlayerStat(playerId, 'unit', type, 'passengerCostMultiplier', 1);
-    return Math.round((total + passengerCost * multiplier) * 100) / 100;
+    const cargo = buildConfiguration
+      ? normalizeVehicleCargo(playerId, type, buildConfiguration.passengerComposition)
+      : getVehiclePassengerComposition(playerId, type);
+    for (const group of getCargoGroups(playerId, type)) {
+      const cost = getCargoTotal(playerId, cargo, group.types, getUnitCost);
+      total += cost * getDefinitionPlayerStat(playerId, 'unit', type, group.costStat, 1);
+    }
+    return Math.round(total * 100) / 100;
   }
 
   function getTrainingPackageTime(playerId, type, buildConfiguration = null) {
-    const vehicleTime = getUnitTrainingTime(playerId, type);
-    if (!TRANSPORT_UNIT_TYPES.includes(type)) return vehicleTime;
-    const config = buildConfiguration || getVehicleBuildConfiguration(playerId, type);
-    const passengerTime = getPassengerTrainingTotal(playerId, config, getUnitTrainingTime);
-    return vehicleTime + passengerTime * MECHANIZED_UNIT_BALANCE.passengerTrainingFraction;
+    const hullTime = getUnitTrainingTime(playerId, type);
+    if (!TRANSPORT_UNIT_TYPES.includes(type)) return hullTime;
+    const cargo = buildConfiguration
+      ? normalizeVehicleCargo(playerId, type, buildConfiguration.passengerComposition)
+      : getVehiclePassengerComposition(playerId, type);
+    const cargoTime = getCargoGroups(playerId, type).reduce((total, group) =>
+      total + getCargoTotal(playerId, cargo, group.types, getUnitTrainingTime), 0);
+    const speed = getDefinitionPlayerStat(playerId, 'unit', type, 'cargoTrainingSpeedMultiplier', 1);
+    return hullTime + cargoTime * MECHANIZED_UNIT_BALANCE.passengerTrainingFraction / speed;
   }
 
   function getQueuedTrainingTime(facility, index = 0) {
@@ -445,12 +470,16 @@
     return duration * Math.max(0.05, Number(facility.queueMeta?.[index]?.trainingTimeMultiplier) || 1);
   }
 
-  function createConfiguredPassengerRecords(playerId, configuration) {
+  function createConfiguredPassengerRecords(playerId, configuration, transportType = 'paratrooperPlane') {
     const cargo = [];
-    for (const infantryType of INFANTRY_UNIT_TYPES) {
-      const amount = Math.max(0, Math.floor(Number(configuration?.passengerComposition?.[infantryType]) || 0));
+    const composition = TRANSPORT_UNIT_TYPES.includes(transportType)
+      ? normalizeVehicleCargo(playerId, transportType, configuration?.passengerComposition)
+      : configuration?.passengerComposition;
+    const types = TRANSPORT_UNIT_TYPES.includes(transportType) ? Object.keys(composition) : INFANTRY_UNIT_TYPES;
+    for (const type of types) {
+      const amount = Math.max(0, Math.floor(Number(composition?.[type]) || 0));
       for (let i = 0; i < amount; i++) {
-        const record = createUnitRecord(infantryType, playerId, { lifecycleState: LIFECYCLE_STATES.CARGO, originFacilityType: 'militaryBase' });
+        const record = createUnitRecord(type, playerId, { lifecycleState: LIFECYCLE_STATES.CARGO, originFacilityType: 'militaryBase' });
         if (record) cargo.push(record);
       }
     }
@@ -948,10 +977,18 @@
     return `status:${statusId}`;
   }
 
+  function resistsMovementEffect(entity, sourcePlayerId) {
+    if (!TRANSPORT_UNIT_TYPES.includes(entity.type) || !Number.isInteger(sourcePlayerId) || sourcePlayerId === entity.playerId) return false;
+    const chance = getEntityStat(entity, 'counterStunChance', 0);
+    return chance > 0 && Math.random() < chance;
+  }
+
   function applyStatus(entity, statusId, duration, source = null, options = {}) {
     if (!entity?.alive || !statusId || !Number.isFinite(duration) || duration <= 0) return false;
+    if (statusId === 'immobilized') statusId = 'stunned';
     const definition = STATUS_DEFINITIONS[statusId];
     if (!definition) return false;
+    if ((statusId === 'stunned' || statusId === 'slowed') && resistsMovementEffect(entity, source?.playerId)) return false;
     entity.statuses ||= new Map();
     const existing = entity.statuses.get(statusId);
     const stacking = options.stacking || definition.stacking || 'refresh';

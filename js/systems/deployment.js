@@ -6,7 +6,7 @@
   const GROUND_DEPLOYMENT_FACILITY_TYPES = Object.freeze(['militaryBase', 'superiorMobilizationComplex']);
 
   function resetAttackAmounts() {
-    game.attackAmounts = { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0 };
+    game.attackAmounts = { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, landcruiser: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0 };
     if (typeof getPlayerGroundDefinitionTypes === 'function') {
       for (const type of getPlayerGroundDefinitionTypes(PLAYER_ID)) game.attackAmounts[type] ??= 0;
     }
@@ -371,18 +371,11 @@
       const amount=clamp(Math.floor(Number(game.attackAmounts[type])||0),0,getDeploymentAvailable(type,context));
       selected.push(...takeGroundAcrossFacilities(context.facilities,type,amount));
     }
-    const sourceByRecord=new Map(selected.map(item=>[item.record,item.source]));
-    const transports=selected.filter(item=>TRANSPORT_UNIT_TYPES.includes(item.record.type));
-    const passengerPool=selected.filter(item=>INFANTRY_UNIT_TYPES.includes(item.record.type));
-    const direct=selected.filter(item=>!TRANSPORT_UNIT_TYPES.includes(item.record.type)&&!INFANTRY_UNIT_TYPES.includes(item.record.type));
-    for(const vehicleItem of transports){
-      const vehicle=vehicleItem.record;
-      while(passengerPool.length && (vehicle.cargoRecords?.length||0)<getTransportCapacityForType(PLAYER_ID,vehicle.type)){
-        const passengerItem=passengerPool.shift();
-        loadCargoRecord(vehicle,passengerItem.record,PLAYER_ID);
-      }
-    }
-    direct.push(...transports,...passengerPool);
+    const remaining = packSelectedCargo(PLAYER_ID, selected.map(item => item.record));
+    const direct = selected.filter(item => remaining.has(item.record));
+    // Keep independent combatants ahead of transports and any overflow infantry.
+    const priority = type => TRANSPORT_UNIT_TYPES.includes(type) ? 1 : INFANTRY_UNIT_TYPES.includes(type) ? 2 : 0;
+    direct.sort((a, b) => priority(a.record.type) - priority(b.record.type));
     let launched=0, spawnIndex=0;
     for(const item of direct){
       const record=item.record, source=item.source, type=record.type;

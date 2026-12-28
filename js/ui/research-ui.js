@@ -239,12 +239,12 @@
           .map(def => renderNode(def.id)).join(line);
         els.mechanizedResearchTree.innerHTML = `
           <div class="tech-lane">
-            <div class="tech-lane-title">APC / IFV DEVELOPMENT · PROGRESS LEFT → RIGHT</div>
+            <div class="tech-lane-title">TRANSPORT DEVELOPMENT · APC / LANDCRUISER / IFV · PROGRESS LEFT → RIGHT</div>
             <div class="tech-tree-scroll"><div class="tech-track tech-track-branched">
-              ${lane('apc-main')}${line}
+              ${lane('transport')}${line}
               <div class="tech-fork"><span class="tech-fork-stem" aria-hidden="true"></span>
                 <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${lane('ifv')}</div>
-                <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${lane('apc-branch')}</div>
+                <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${lane('landcruiser')}</div>
               </div>
             </div></div>
           </div>

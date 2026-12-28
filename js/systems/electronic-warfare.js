@@ -178,7 +178,7 @@
   function setEWJammingContribution(target, sourcePlayerId, stats, stationId) {
     target.ewJammingByPlayer ||= new Map();
     target.ewJammingByPlayer.set(sourcePlayerId, {
-      slow: stats.slow,
+      slow: stats.slow > 0 && resistsMovementEffect(target, sourcePlayerId) ? 0 : stats.slow,
       rangeReduction: stats.rangeReduction,
       expiresAt: game.time + stats.duration,
       stationId

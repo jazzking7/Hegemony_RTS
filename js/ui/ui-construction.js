@@ -487,7 +487,7 @@
     return `<div class="vehicle-config">
       <div class="vehicle-config-copy"><strong>IFV weapon</strong><span>Applies to new orders</span></div>
       <div class="vehicle-config-buttons">
-        <button type="button" data-ifv-turret="machineGun" aria-pressed="${selected === 'machineGun'}" class="${selected === 'machineGun' ? 'active' : ''}">MACHINE GUN</button>
+        <button type="button" data-ifv-turret="machineGun" aria-pressed="${selected === 'machineGun'}" class="${selected === 'machineGun' ? 'active' : ''}">MACHINE CANNON</button>
         <button type="button" data-ifv-turret="grenade" aria-pressed="${selected === 'grenade'}" class="${selected === 'grenade' ? 'active' : ''}"
           title="${unlocked ? 'Area damage' : 'Research Grenade Launcher to unlock'}" ${unlocked ? '' : 'disabled'}>GRENADE LAUNCHER${unlocked ? '' : ' · LOCKED'}</button>
       </div>
@@ -518,8 +518,16 @@
     const damage = stat('damage');
     const stats = [`stored ${stored}`, `${Number(stat('hp').toFixed(2))} HP`, `${Number(stat('speed').toFixed(2))} speed`,
       `${Math.round(stat('damageReduction') * 100)}% reduction`];
-    if (TRANSPORT_UNIT_TYPES.includes(type)) stats.push(`${getTransportCapacityForType(playerId, type)} seats`);
-    if (type === 'ifv') stats.push(getIFVTurret(playerId) === 'grenade' ? 'Grenade Launcher' : 'Machine Gun');
+    if (TRANSPORT_UNIT_TYPES.includes(type)) {
+      stats.push(`${getTransportCapacityForType(playerId, type)} seats`);
+      const bays = getArmoredCargoCapacity(playerId, type);
+      if (bays) stats.push(`${bays} armored bay${bays === 1 ? '' : 's'}`);
+      if (stat('counterStunChance')) stats.push(`${stat('counterStunChance') * 100}% Counter Stun`);
+    }
+    if (type === 'ifv') {
+      stats.push(getIFVTurret(playerId) === 'grenade' ? 'Grenade Launcher' : 'Machine Cannon');
+      stats.push(`${stat('range')} range`, `${stat('aoe')} AoE`, `${stat('cooldown')}s cooldown`);
+    }
     if (damage) stats.push(`${damage.toFixed(2)} DMG`);
     return stats.join(' · ');
   }
@@ -738,7 +746,7 @@
           const unitDef = UNITS[type];
           const unlocked = isDefinitionUnlocked(PLAYER_ID, 'unit', type);
           if (!unlocked) {
-            if (type === 'apc' || type === 'ifv') {
+            if (TRANSPORT_UNIT_TYPES.includes(type)) {
               html += `<button class="action-button research-locked" disabled><span class="action-line"><span>${unitDef.name.toUpperCase()}</span><span>RESEARCH LOCKED</span></span><small>${unitDef.description}</small></button>`;
             }
             continue;
@@ -769,19 +777,21 @@
           const renderPassengerEditor = type => {
             if (!isDefinitionUnlocked(PLAYER_ID, 'unit', type)) return '';
             const composition = getVehiclePassengerComposition(PLAYER_ID, type);
-            const capacity = getTransportCapacityForType(PLAYER_ID, type);
-            const used = getVehiclePassengerCount({ passengerComposition: composition });
+            const groups = getCargoGroups(PLAYER_ID, type).map(({ label, types, capacity }) => {
+              const used = types.reduce((sum, cargoType) => sum + composition[cargoType], 0);
+              return `<div class="vehicle-loadout-head"><span>${label}</span><b>${used} / ${capacity}</b></div>
+                <div class="vehicle-passenger-fields">
+                  ${types.map(cargoType => `<label><span>${UNITS[cargoType].name}</span><input type="number" min="0" max="${capacity}" data-passenger-type="${type}:${cargoType}" value="${composition[cargoType]}" /></label>`).join('')}
+                </div>`;
+            }).join('');
             return `<div class="vehicle-loadout-card" data-passenger-editor="${type}">
-              <div class="vehicle-loadout-head"><div><strong>${UNITS[type].name} PASSENGERS</strong><span>Built with every new ${UNITS[type].name}.</span></div><b>${used} / ${capacity}</b></div>
-              <div class="vehicle-passenger-fields">
-                ${INFANTRY_UNIT_TYPES.map(infantryType => `<label><span>${UNITS[infantryType].name}</span><input type="number" min="0" max="${capacity}" data-passenger-type="${type}:${infantryType}" value="${composition[infantryType] || 0}" /></label>`).join('')}
-              </div>
+              <div class="vehicle-loadout-head"><strong>${UNITS[type].name} CARGO</strong></div>
+              ${groups}
               <div class="vehicle-loadout-foot"><span>Current package · <span data-package-price="${type}">${trainingPackageLabel(PLAYER_ID, type)}</span></span><button type="button" data-save-passengers="${type}">SAVE COMPOSITION</button></div>
             </div>`;
           };
           html += `<div class="section-label">VEHICLE CONFIGURATION</div><div class="vehicle-config-stack">
-            ${renderPassengerEditor('apc')}
-            ${renderPassengerEditor('ifv')}
+            ${TRANSPORT_UNIT_TYPES.map(renderPassengerEditor).join('')}
             ${isDefinitionUnlocked(PLAYER_ID, 'unit', 'ifv') ? renderIFVTurretControls(PLAYER_ID) : ''}
           </div>`;
         }
@@ -1142,21 +1152,21 @@
       button.addEventListener('click', () => {
         const type = button.dataset.savePassengers;
         if (!TRANSPORT_UNIT_TYPES.includes(type) || !isDefinitionUnlocked(PLAYER_ID, 'unit', type)) return;
-        const capacity = getTransportCapacityForType(PLAYER_ID, type);
         const composition = {};
-        let requested = 0;
-        for (const infantryType of INFANTRY_UNIT_TYPES) {
-          const input = els.selectionContent.querySelector(`[data-passenger-type="${type}:${infantryType}"]`);
-          const amount = Math.max(0, Math.floor(Number(input?.value) || 0));
-          composition[infantryType] = amount;
-          requested += amount;
-        }
-        if (requested > capacity) {
-          notify(`${UNITS[type].name} passenger composition exceeds its ${capacity}-soldier capacity.`, 'warning', 3);
-          return;
+        for (const group of getCargoGroups(PLAYER_ID, type)) {
+          let requested = 0;
+          for (const cargoType of group.types) {
+            const input = els.selectionContent.querySelector(`[data-passenger-type="${type}:${cargoType}"]`);
+            composition[cargoType] = Math.max(0, Math.floor(Number(input?.value) || 0));
+            requested += composition[cargoType];
+          }
+          if (requested > group.capacity) {
+            notify(`${UNITS[type].name} can carry up to ${group.capacity} ${group.label.toLowerCase()} units.`, 'warning', 3);
+            return;
+          }
         }
         commitSelectionEditor(() => setVehiclePassengerComposition(PLAYER_ID, type, composition), () => {
-          notify(`${UNITS[type].name} passenger composition saved: ${requested} / ${capacity}.`, 'good', 2.5);
+          notify(`${UNITS[type].name} cargo composition saved.`, 'good', 2.5);
           renderSelectionPanel();
         });
       });
@@ -1683,6 +1693,7 @@
       key.push(hasResearchCapability(PLAYER_ID, 'ifvGrenadeTurret'), getIFVTurret(PLAYER_ID));
       for (const type of TRANSPORT_UNIT_TYPES) {
         key.push(isDefinitionUnlocked(PLAYER_ID, 'unit', type) ? getTransportCapacityForType(PLAYER_ID, type) : 0);
+        if (UNITS[type].capabilities.armoredCargo) key.push(getArmoredCargoCapacity(PLAYER_ID, type));
       }
     }
     return key.join(':');

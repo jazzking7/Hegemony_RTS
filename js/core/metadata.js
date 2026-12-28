@@ -41,6 +41,7 @@
       tank: { tags: ['unit', 'ground', 'mechanized', 'armored', 'armored-vehicle', 'trainable'], capabilities: { movement: 'ground', attacks: true } },
       spg: { tags: ['unit', 'ground', 'mechanized', 'armored', 'armored-vehicle', 'artillery', 'trainable'], capabilities: { movement: 'ground', attacks: true } },
       apc: { tags: ['unit', 'ground', 'mechanized', 'armored', 'armored-vehicle', 'transport', 'aggro-attractor', 'trainable'], capabilities: { movement: 'ground', transport: true, attractsAggro: true } },
+      landcruiser: { tags: ['unit', 'ground', 'mechanized', 'armored', 'armored-vehicle', 'transport', 'aggro-attractor', 'trainable'], capabilities: { movement: 'ground', transport: true, attractsAggro: true, armoredCargo: true } },
       ifv: { tags: ['unit', 'ground', 'mechanized', 'armored', 'armored-vehicle', 'transport', 'aggro-attractor', 'trainable'], capabilities: { movement: 'ground', attacks: true, transport: true, attractsAggro: true, configurableWeapon: true } },
       hiveSoldier: { tags: ['unit', 'ground', 'autonomous', 'hive-hunter'], capabilities: { movement: 'ground', attacks: true } },
       loiteringMunition: { tags: ['unit', 'drone', 'low-altitude', 'suicide', 'disposable'], capabilities: { movement: 'lowAir', attacks: true, ignoresFriendlyBuildings: true } },
@@ -72,6 +73,7 @@
       blocksUnitUpdate: true,
       renderEffect: 'stun'
     }),
+    slowed: Object.freeze({ stacking: 'refresh' }),
     revealed: Object.freeze({ stacking: 'refresh' }),
     jammed: Object.freeze({ stacking: 'refresh' }),
     spoofed: Object.freeze({ stacking: 'refresh' })

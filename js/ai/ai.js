@@ -913,7 +913,7 @@
 
     const base = bases.reduce((best, b) => b.queue.length < best.queue.length ? b : best, bases[0]);
     if (base.queue.length >= 55) return;
-    const advancedGround = ['apc', 'ifv'].filter(type => isDefinitionUnlocked(player.id, 'unit', type));
+    const advancedGround = TRANSPORT_UNIT_TYPES.filter(type => isDefinitionUnlocked(player.id, 'unit', type));
     let type;
     if (advancedGround.length && !emergency && Math.random() < 0.30) {
       type = choose(advancedGround);
@@ -935,7 +935,7 @@
     let deployed = 0;
     for (const base of bases) {
       if (deployed >= desiredStrength) break;
-      const order = ['tank','ifv','elite','apc','basic','spg'].filter(type => isDefinitionUnlocked(player.id, 'unit', type));
+      const order = ['tank','ifv','elite','apc','landcruiser','basic','spg'].filter(type => isDefinitionUnlocked(player.id, 'unit', type));
       for (const type of order) {
         let amount = Math.min(base.storage[type] || 0, type === 'basic' ? 8 : type === 'elite' ? 5 : 3);
         while (amount-- > 0 && deployed < desiredStrength && entityCount() < MAX_ENTITIES) {

@@ -68,7 +68,7 @@
     document.getElementById('missileAimHud')?.classList.add('hidden');
     document.getElementById('coordinatePickerHud')?.classList.add('hidden');
     document.getElementById('energyAimHud')?.classList.add('hidden');
-    game.attackAmounts = { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0 };
+    game.attackAmounts = { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, landcruiser: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0 };
     game.bringUnmannedEscorts = false;
     game.focusedDeployment = false;
     game.escortsPerAircraft = 1;

@@ -2,9 +2,9 @@
 
 const DOCTRINE_GUIDE = Object.freeze({
   mechanizedWarfare: {
-    use:'Train Tanks, SPGs, APCs and IFVs faster. Armament upgrades increase damage against all targets, including splash hits.',
-    later:`Expanded Transport opens both branches. APCs start with ${UNITS.apc.transportCapacity} seats and gain two more with each capacity upgrade. IFVs carry ${UNITS.ifv.transportCapacity}. After Grenade Launcher research, choose a weapon for new IFVs at a Military Base. Smoke hides friendly ground units from direct targeting. Incoming projectiles and area attacks still hit.`,
-    tip:`Torrent and Wave add their training speed bonuses together. Save a passenger mix at a Military Base. The package costs the vehicle price plus the infantry price. Specialized Crew discounts APC passengers. Training takes the vehicle time plus ${MECHANIZED_UNIT_BALANCE.passengerTrainingFraction * 100}% of the combined infantry training times. Empty transports take only the vehicle time.`
+    use:'Train Tanks, SPGs, APCs, Landcruisers and IFVs faster. Armament upgrades increase damage against all targets, including splash hits.',
+    later:'Smoke Release opens both branches. All three transports inherit the common upgrades and hide friendly ground units on unload. Incoming projectiles and area attacks still hit. Landcruisers carry infantry and Tanks or SPGs in separate bays. IFVs use a Machine Cannon or a researched Grenade Launcher.',
+    tip:`Save cargo and select an IFV weapon at a Military Base. The package costs the hull plus its cargo. Training adds ${MECHANIZED_UNIT_BALANCE.passengerTrainingFraction * 100}% of normal cargo training time to the hull time. Landcruiser research discounts cargo and speeds up its training. Empty bays cost nothing. Fully researched APCs carry 8 infantry, Landcruisers carry 10 infantry and 2 armored units, and IFVs carry 12 infantry.`
   },
   droneWarfare: { use:'Produce expendable strikes and support manned aircraft with unmanned escorts.', later:'Drone Hubs, Loitering Munitions, Loyal Wingmen, bulk production and drone upgrades.', tip:'Research the Drone Hub and the drone you want. Deploy munitions from the hub; Wingmen move through the network to eligible Airbases.' },
   advancedEngineering: { use:'Improve long-term research, repairs, and building upgrades.', later:'Engineering Complexes and Engineers, Research Centers with shared slots, stronger onsite upgrades, replenishment and automatic upgrade work.', tip:'For more research capacity, follow the Research Center branch. For repairs, unlock a Complex and train Engineers.' },
@@ -79,7 +79,7 @@ function renderDoctrineGuide() {
 for (const [id,group] of [['guideBasics','basics'],['guideTerritory','territory'],['guideAdvanced','advanced']]) {
   document.getElementById(id).innerHTML=FIELD_LESSONS.filter(lesson=>lesson.group===group).map(fieldLessonMarkup).join('');
 }
-for (const [id, types] of [['groundTrainingTimes', ['basic', 'elite', 'tank', 'spg', 'apc', 'ifv']], ['airTrainingTimes', ['bomber']]]) {
+for (const [id, types] of [['groundTrainingTimes', GROUND_UNIT_TYPES], ['airTrainingTimes', ['bomber']]]) {
   const times = types.map(type => `${UNITS[type].name} ${UNITS[type].trainTime}s`);
   document.getElementById(id).textContent = `Base training times before bonuses and passengers · ${times.join(' · ')}`;
 }

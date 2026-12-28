@@ -43,7 +43,7 @@
         if (base.type === 'airbase' && MANNED_AIRCRAFT_TYPES.includes(type)) {
           base.bomberBay ||= [];
           const configuration = queuedBuildConfiguration || getAircraftBuildConfiguration(base.playerId, type);
-          const cargoRecords = type === 'paratrooperPlane' ? createConfiguredPassengerRecords(base.playerId, configuration) : [];
+          const cargoRecords = type === 'paratrooperPlane' ? createConfiguredPassengerRecords(base.playerId, configuration, type) : [];
           const hp = getDefinitionPlayerStat(base.playerId, 'unit', type, 'hp', UNITS[type].hp);
           // The queue item already counted against the Airbase's shared manned-aircraft cap;
           // completion simply turns it into a ready persistent airframe record.
@@ -83,7 +83,7 @@
             : TRANSPORT_UNIT_TYPES.includes(type)
               ? (queuedBuildConfiguration || getVehicleBuildConfiguration(base.playerId, type))
               : null;
-          const cargoRecords = TRANSPORT_UNIT_TYPES.includes(type) ? createConfiguredPassengerRecords(base.playerId, configuration) : [];
+          const cargoRecords = TRANSPORT_UNIT_TYPES.includes(type) ? createConfiguredPassengerRecords(base.playerId, configuration, type) : [];
           if (configuration?.advancedInfantry && INFANTRY_UNIT_TYPES.includes(type)) {
             const maxHp = getDefinitionPlayerStat(base.playerId, 'unit', type, 'hp', UNITS[type].hp) + getAdvancedInfantryFlatHp(configuration);
             createAndStoreUnit(base, type, {

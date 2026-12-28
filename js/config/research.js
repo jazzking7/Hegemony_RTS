@@ -85,35 +85,52 @@
     });
   }
 
+  const TRANSPORT_UNIT_TYPES = Object.freeze(['apc', 'landcruiser', 'ifv']);
+  const RAGE_RUNNER = MECHANIZED_UNIT_BALANCE.rageRunner;
   const SPECIALIZED_RESEARCH = Object.freeze({
-    mwUnlockAPC: mechanizedResearch('mwUnlockAPC', 'apc-main', 1, null, 'Unlock APC',
+    mwUnlockAPC: mechanizedResearch('mwUnlockAPC', 'transport', 1, null, 'Unlock APC',
       `${MECHANIZED_UNIT_BALANCE.apc.transportCapacity} seats. Draws fire and unloads at its destination or below 30% HP.`, null, 'unit:apc'),
-    mwAPCSurvivability: mechanizedResearch('mwAPCSurvivability', 'apc-main', 2, 'mwUnlockAPC', 'Survivability',
-      '+15% APC HP.', { stat: 'hp', operation: 'addPercent', value: 0.15, targetTypes: ['apc'] }),
-    mwAPCMobility: mechanizedResearch('mwAPCMobility', 'apc-main', 3, 'mwAPCSurvivability', 'Mobility',
-      '+10% APC movement speed.', { stat: 'speed', operation: 'addPercent', value: 0.10, targetTypes: ['apc'] }),
-    mwExpandedTransport: mechanizedResearch('mwExpandedTransport', 'apc-main', 4, 'mwAPCMobility', 'Expanded Transport',
-      '+2 APC seats. Opens the IFV and APC branches.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] }),
+    mwAPCSurvivability: mechanizedResearch('mwAPCSurvivability', 'transport', 2, 'mwUnlockAPC', 'Survivability',
+      '+15% HP for all three transports.', { stat: 'hp', operation: 'addPercent', value: 0.15, targetTypes: TRANSPORT_UNIT_TYPES }),
+    mwAPCMobility: mechanizedResearch('mwAPCMobility', 'transport', 3, 'mwAPCSurvivability', 'Mobility',
+      '+10% movement speed for all transports.', { stat: 'speed', operation: 'addPercent', value: 0.10, targetTypes: TRANSPORT_UNIT_TYPES }),
+    mwExpandedTransport: mechanizedResearch('mwExpandedTransport', 'transport', 4, 'mwAPCMobility', 'Expanded Transport',
+      '+2 infantry seats for all transports.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: TRANSPORT_UNIT_TYPES }),
+    mwCounterStun: mechanizedResearch('mwCounterStun', 'transport', 5, 'mwExpandedTransport', 'Counter Stun',
+      `All transports have a ${MECHANIZED_UNIT_BALANCE.counterStunChance * 100}% chance to resist each enemy immobilization or slow.`,
+      { stat: 'counterStunChance', operation: 'add', value: MECHANIZED_UNIT_BALANCE.counterStunChance, targetTypes: TRANSPORT_UNIT_TYPES }),
+    mwSmokeRelease: mechanizedResearch('mwSmokeRelease', 'transport', 6, 'mwCounterStun', 'Smoke Release',
+      `All transports hide friendly ground units within ${MECHANIZED_UNIT_BALANCE.smoke.radius} units for ${MECHANIZED_UNIT_BALANCE.smoke.duration}s on unload.`, null, 'transportSmokeRelease'),
 
-    mwUnlockIFV: mechanizedResearch('mwUnlockIFV', 'ifv', 5, 'mwExpandedTransport', 'Unlock IFV',
-      `Unlocks the ${MECHANIZED_UNIT_BALANCE.ifv.transportCapacity}-seat IFV. Its machine gun fires on the move.`, null, 'unit:ifv'),
-    mwIFVDamage: mechanizedResearch('mwIFVDamage', 'ifv', 6, 'mwUnlockIFV', 'Improved Firepower',
+    mwUnlockLandcruiser: mechanizedResearch('mwUnlockLandcruiser', 'landcruiser', 7, 'mwSmokeRelease', 'Unlock Landcruiser',
+      'Carries infantry and one Tank or SPG in separate bays.', null, 'unit:landcruiser'),
+    mwSpecializedCrew: mechanizedResearch('mwSpecializedCrew', 'landcruiser', 8, 'mwUnlockLandcruiser', 'Specialized Crew',
+      'Landcruiser cargo costs 40% less for infantry and 25% less for armor.', [
+        { stat: 'passengerCostMultiplier', operation: 'multiply', value: 0.60, targetTypes: ['landcruiser'] },
+        { stat: 'armoredCargoCostMultiplier', operation: 'multiply', value: 0.75, targetTypes: ['landcruiser'] }
+      ]),
+    mwRapidDeployment: mechanizedResearch('mwRapidDeployment', 'landcruiser', 9, 'mwSpecializedCrew', 'Rapid Deployment',
+      '+25% training speed for Landcruiser cargo.', { stat: 'cargoTrainingSpeedMultiplier', operation: 'addPercent', value: 0.25, targetTypes: ['landcruiser'] }),
+    mwExpandedCapacity: mechanizedResearch('mwExpandedCapacity', 'landcruiser', 10, 'mwRapidDeployment', 'Expanded Capacity',
+      'Landcruiser gains 2 infantry seats and 1 armored bay.', [
+        { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['landcruiser'] },
+        { stat: 'armoredCargoCapacity', operation: 'add', value: 1, targetTypes: ['landcruiser'] }
+      ]),
+    mwThickSmoke: mechanizedResearch('mwThickSmoke', 'landcruiser', 11, 'mwExpandedCapacity', 'Thick Smoke',
+      `Extends Landcruiser smoke to ${MECHANIZED_UNIT_BALANCE.smoke.thickDuration}s.`, null, 'landcruiserThickSmoke'),
+    mwMobileFortress: mechanizedResearch('mwMobileFortress', 'landcruiser', 12, 'mwThickSmoke', 'Mobile Fortress',
+      '+50% Landcruiser HP.', { stat: 'hp', operation: 'addPercent', value: 0.50, targetTypes: ['landcruiser'] }),
+
+    mwUnlockIFV: mechanizedResearch('mwUnlockIFV', 'ifv', 7, 'mwSmokeRelease', 'Unlock IFV',
+      `The IFV has ${MECHANIZED_UNIT_BALANCE.ifv.transportCapacity} base seats and a Machine Cannon that fires on the move.`, null, 'unit:ifv'),
+    mwSpearhead: mechanizedResearch('mwSpearhead', 'ifv', 8, 'mwUnlockIFV', 'Spearhead',
+      `IFVs deal ${Math.round((MECHANIZED_UNIT_BALANCE.spearhead.damageMultiplier - 1) * 100)}% more damage to each enemy within ${MECHANIZED_UNIT_BALANCE.spearhead.radius} units.`, null, 'ifvSpearhead'),
+    mwIFVDamage: mechanizedResearch('mwIFVDamage', 'ifv', 9, 'mwSpearhead', 'Improved Firepower',
       '+25% IFV damage.', { stat: 'damage', operation: 'addPercent', value: 0.25, targetTypes: ['ifv'] }),
-    mwIFVSurvivability: mechanizedResearch('mwIFVSurvivability', 'ifv', 7, 'mwIFVDamage', 'Survivability',
-      '+25% IFV HP.', { stat: 'hp', operation: 'addPercent', value: 0.25, targetTypes: ['ifv'] }),
-    mwIFVGrenade: mechanizedResearch('mwIFVGrenade', 'ifv', 8, 'mwIFVSurvivability', 'Grenade Launcher',
-      'Choose an area-damage grenade launcher for new IFVs at a Military Base.', null, 'ifvGrenadeTurret'),
-
-    mwSmokeRelease: mechanizedResearch('mwSmokeRelease', 'apc-branch', 5, 'mwExpandedTransport', 'Smoke Release',
-      `Unloading an APC hides friendly ground units within ${MECHANIZED_UNIT_BALANCE.smoke.radius} units for ${MECHANIZED_UNIT_BALANCE.smoke.duration}s. Splash still hits.`, null, 'apcSmokeRelease'),
-    mwSpecializedCrew: mechanizedResearch('mwSpecializedCrew', 'apc-branch', 6, 'mwSmokeRelease', 'Specialized Crew',
-      'Infantry trained with new APCs cost 40% less.', { stat: 'passengerCostMultiplier', operation: 'multiply', value: 0.60, targetTypes: ['apc'] }),
-    mwAPCExtraPassenger: mechanizedResearch('mwAPCExtraPassenger', 'apc-branch', 7, 'mwSpecializedCrew', 'Expanded Capacity',
-      '+2 APC seats, for 10 passengers.', { stat: 'transportCapacity', operation: 'add', value: 2, targetTypes: ['apc'] }),
-    mwThickSmoke: mechanizedResearch('mwThickSmoke', 'apc-branch', 8, 'mwAPCExtraPassenger', 'Thick Smoke',
-      `Extends APC smoke from ${MECHANIZED_UNIT_BALANCE.smoke.duration}s to ${MECHANIZED_UNIT_BALANCE.smoke.thickDuration}s.`, null, 'apcThickSmoke'),
-    mwAPCMobileFortress: mechanizedResearch('mwAPCMobileFortress', 'apc-branch', 9, 'mwThickSmoke', 'Mobile Fortress',
-      '+50% APC HP.', { stat: 'hp', operation: 'addPercent', value: 0.50, targetTypes: ['apc'] }),
+    mwIFVGrenade: mechanizedResearch('mwIFVGrenade', 'ifv', 10, 'mwIFVDamage', 'Grenade Launcher',
+      'Choose a Grenade Launcher for new IFVs at a Military Base.', null, 'ifvGrenadeTurret'),
+    mwRageRunner: mechanizedResearch('mwRageRunner', 'ifv', 11, 'mwIFVGrenade', 'RageRunner',
+      `+${Math.round(RAGE_RUNNER.speedPerStep * 100)}% IFV speed per ${RAGE_RUNNER.missingHpStep * 100}% missing HP, up to +${Math.round(RAGE_RUNNER.speedPerStep * RAGE_RUNNER.maxSteps * 100)}%.`, null, 'ifvRageRunner'),
 
     mwBetterArmour: mechanizedResearch('mwBetterArmour', 'armor', 1, null, 'Better Armour',
       '+5 percentage points of armored vehicle damage reduction.', { stat: 'damageReduction', operation: 'add', value: 0.05, targetTags: ['armored-vehicle'] }),
@@ -444,10 +461,9 @@
   // applied to one physical entity after the required player knowledge exists.
   const ONSITE_UPGRADES = Object.freeze({});
 
-  const GROUND_UNIT_TYPES = ['basic', 'elite', 'tank', 'spg', 'apc', 'ifv'];
+  const GROUND_UNIT_TYPES = ['basic', 'elite', 'tank', 'spg', ...TRANSPORT_UNIT_TYPES];
   const ENGINEER_UNIT_TYPES = ['advancedEngineer'];
   const INFANTRY_UNIT_TYPES = ['basic', 'elite'];
-  const TRANSPORT_UNIT_TYPES = ['apc', 'ifv'];
   const DRONE_UNIT_TYPES = ['loiteringMunition', 'loyalWingman'];
   const MANNED_AIRCRAFT_TYPES = ['bomber', 'superFighter', 'paratrooperPlane'];
   const AIR_UNIT_TYPES = [...MANNED_AIRCRAFT_TYPES];

@@ -29,7 +29,7 @@
   }
 
   function isSmokeConcealed(target) {
-    if (!game.smokeZones.length || target.kind !== 'unit' || target.airborne || target.parachuting) return false;
+    if (!game.smokeZones.length || !entityHasTag(target, 'ground') || target.airborne || target.parachuting) return false;
     return game.smokeZones.some(zone => zone.playerId === target.playerId &&
       zone.expiresAt > game.time && distSq(zone, target) <= zone.radius ** 2);
   }
@@ -88,13 +88,28 @@
   }
 
   function loadCargoRecord(transportRecord, passengerRecord, playerId) {
-    if (!transportRecord || !passengerRecord || !TRANSPORT_UNIT_TYPES.includes(transportRecord.type) || !INFANTRY_UNIT_TYPES.includes(passengerRecord.type)) return false;
+    if (!transportRecord || !passengerRecord || !TRANSPORT_UNIT_TYPES.includes(transportRecord.type)) return false;
+    if (transportRecord.playerId !== playerId || passengerRecord.playerId !== playerId) return false;
+    const group = getCargoGroups(playerId, transportRecord.type).find(g => g.types.includes(passengerRecord.type));
+    if (!group) return false;
     transportRecord.cargoRecords ||= [];
-    const capacity = getTransportCapacityForType(playerId, transportRecord.type);
-    if (transportRecord.cargoRecords.length >= capacity) return false;
+    const used = transportRecord.cargoRecords.filter(record => group.types.includes(record.type)).length;
+    if (used >= group.capacity) return false;
     passengerRecord.lifecycleState = LIFECYCLE_STATES.CARGO;
     transportRecord.cargoRecords.push(passengerRecord);
     return true;
+  }
+
+  // Both manual and automated deployments fill only vacant bays with selected stored units.
+  function packSelectedCargo(playerId, records) {
+    const remaining = new Set(records);
+    for (const transport of records) {
+      if (!TRANSPORT_UNIT_TYPES.includes(transport.type)) continue;
+      for (const passenger of remaining) {
+        if (loadCargoRecord(transport, passenger, playerId)) remaining.delete(passenger);
+      }
+    }
+    return remaining;
   }
 
   function unloadCargo(transport, emergency = false) {
@@ -127,9 +142,10 @@
       }
       released++;
     }
-    if (released && transport.type === 'apc' && hasResearchCapability(transport.playerId, 'apcSmokeRelease')) {
+    if (released && TRANSPORT_UNIT_TYPES.includes(transport.type) && hasResearchCapability(transport.playerId, 'transportSmokeRelease')) {
       const smoke = MECHANIZED_UNIT_BALANCE.smoke;
-      const duration = hasResearchCapability(transport.playerId, 'apcThickSmoke') ? smoke.thickDuration : smoke.duration;
+      const thick = transport.type === 'landcruiser' && hasResearchCapability(transport.playerId, 'landcruiserThickSmoke');
+      const duration = thick ? smoke.thickDuration : smoke.duration;
       game.smokeZones.push({
         x: transport.x, y: transport.y, playerId: transport.playerId, radius: smoke.radius, duration, expiresAt: game.time + duration
       });
@@ -193,9 +209,11 @@
     if (attacker.kind === 'unit' && typeof markAdvancedInfantryAttack === 'function') markAdvancedInfantryAttack(attacker);
     if (attacker.stealthUntilAttack) attacker.stealthUntilAttack = false;
     if (attacker.type === 'superFighter') { attacker.fighterStealthed = false; attacker.lastAttackAt = game.time; }
+    const spearhead = attacker.type === 'ifv' && hasResearchCapability(attacker.playerId, 'ifvSpearhead')
+      ? { id: attacker.id, x: attacker.x, y: attacker.y } : null;
     if (game.projectiles.length >= MAX_PROJECTILES) {
       const statusEffect = weaponDef.statusEffect || null;
-      if (weaponDef.aoe) explode(target.x, target.y, attacker.playerId, derivedDamage, weaponDef.aoe, statusEffect);
+      if (weaponDef.aoe) explode(target.x, target.y, attacker.playerId, derivedDamage, weaponDef.aoe, statusEffect, null, { spearhead });
       else applyDamage(target, derivedDamage, attacker.playerId, statusEffect, { armorPiercing: !!weaponDef.armorPiercing });
       return true;
     }
@@ -224,6 +242,7 @@
       vy: n.y * (weaponDef.projectileSpeed || 700),
       targetId: target.id,
       damage: derivedDamage,
+      ...(spearhead && { spearhead }),
       aoe: weaponDef.aoe || 0,
       armorPiercing: !!weaponDef.armorPiercing,
       life: Math.max(0.25, (Math.hypot(dx, dy) / (weaponDef.projectileSpeed || 700)) + 0.25),
@@ -243,6 +262,11 @@
       return false;
     }
 
+    if (options.spearhead) {
+      const origin = findEntityById(options.spearhead.id) || options.spearhead;
+      const { radius, damageMultiplier } = MECHANIZED_UNIT_BALANCE.spearhead;
+      if (distSq(origin, target) <= radius ** 2) amount *= damageMultiplier;
+    }
     let finalAmount = amount * agendaDamageMultiplier(attackerPlayerId);
     if (target.kind === 'unit' && typeof advancedInfantryNullifiesHit === 'function' && isAdvancedInfantryUnit(target) && !options.environmentalDOT && advancedInfantryNullifiesHit(target)) {
       pushEffect({ type:'shield', x:target.x, y:target.y, radius:target.radius + 8, life:0.18, maxLife:0.18 });
@@ -265,7 +289,7 @@
     target.lastHitAt = game.time;
     if (target.kind === 'unit' && statusEffect) applyStatusEffect(target, statusEffect, { playerId: attackerPlayerId });
 
-    // APC/IFV crews automatically dismount before the vehicle is lost once its
+    // Transport crews automatically dismount before the vehicle is lost once its
     // post-hit health crosses the confirmed 30% emergency threshold.
     if (target.kind === 'unit' && TRANSPORT_UNIT_TYPES.includes(target.type) && target.cargoRecords?.length) {
       const hpRatio = target.hp / Math.max(1, target.maxHp);
@@ -801,7 +825,7 @@
         continue;
       }
       const hitRadius = target.radius + 8;
-      const hitOptions = { armorPiercing: !!p.armorPiercing };
+      const hitOptions = { armorPiercing: !!p.armorPiercing, spearhead: p.spearhead };
       if (Math.hypot(target.x - p.x, target.y - p.y) <= hitRadius) {
         if (p.aoe) {
           // A tracked explosive shell has directly hit its intended target. The

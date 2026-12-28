@@ -40,7 +40,7 @@
     energyFieldSignature: '',
     missileZones: [],
     smokeZones: [],
-    attackAmounts: { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0 },
+    attackAmounts: { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, landcruiser: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0 },
     bringUnmannedEscorts: false,
     escortsPerAircraft: 1,
     buildingGridDirty: true,
@@ -75,14 +75,15 @@
       capital: null,
       capitalReserve: [],
       convoys: [
-        { name: 'Convoy 1', basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0 },
-        { name: 'Convoy 2', basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0 },
-        { name: 'Convoy 3', basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0 }
+        { name: 'Convoy 1', basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, landcruiser: 0, ifv: 0 },
+        { name: 'Convoy 2', basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, landcruiser: 0, ifv: 0 },
+        { name: 'Convoy 3', basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, landcruiser: 0, ifv: 0 }
       ],
       vehicleConfig: {
         turret: 'machineGun',
         passengerComposition: {
           apc: { basic: MECHANIZED_UNIT_BALANCE.apc.transportCapacity, elite: 0 },
+          landcruiser: { basic: MECHANIZED_UNIT_BALANCE.landcruiser.transportCapacity, elite: 0, tank: 0, spg: 0 },
           ifv: { basic: MECHANIZED_UNIT_BALANCE.ifv.transportCapacity, elite: 0 }
         }
       },
@@ -101,7 +102,7 @@
         scheduledDeployment: {
           name: 'Scheduled Deployment',
           waits: [5, 5],
-          nodes: [0, 1, 2].map(() => ({ domain: 'ground', focused: false, ground: { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0 }, air: { bomber: 0, superFighter: 0, paratrooperPlane: 0 }, escortsPerAircraft: 0 }))
+          nodes: [0, 1, 2].map(() => ({ domain: 'ground', focused: false, ground: { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, landcruiser: 0, ifv: 0 }, air: { bomber: 0, superFighter: 0, paratrooperPlane: 0 }, escortsPerAircraft: 0 }))
         },
         scheduledExecutions: []
       },
@@ -588,7 +589,7 @@
       cooldown: rand(0, def.cooldown || 0),
       angle: rand(0, Math.PI * 2),
       level: 1,
-      storage: { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0, loyalWingman: 0 },
+      storage: { basic: 0, elite: 0, tank: 0, spg: 0, apc: 0, landcruiser: 0, ifv: 0, bomber: 0, superFighter: 0, paratrooperPlane: 0, loiteringMunition: 0, loyalWingman: 0 },
       storedUnits: [],
       bomberBay: [],
       loyalWingmanBay: [],

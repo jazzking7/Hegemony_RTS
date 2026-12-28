@@ -588,7 +588,9 @@
     ensureMissileRuntimeState();
     if (type === MISSILE_ZONE_FRAGMENTED) {
       const stats = getFragmentedZoneStats(playerId);
-      game.missileZones.push({ id: game.id++, type, playerId, x, y, radius: stats.radius, slow: stats.slow, attackMultiplier, expiresAt: game.time + stats.duration });
+      const zone = { id: game.id++, type, playerId, x, y, radius: stats.radius, slow: stats.slow, attackMultiplier, expiresAt: game.time + stats.duration };
+      game.missileZones.push(zone);
+      updateFragmentedZoneResistance(zone);
     } else if (type === MISSILE_ZONE_BURNING) {
       const stats = getBurningZoneStats(playerId);
       game.missileZones.push({ id: game.id++, type, playerId, x, y, radius: stats.radius, damageRate: stats.damageRate, maxDps: stats.maxDps, vulnerability: stats.vulnerability, attackMultiplier, expiresAt: game.time + stats.duration });
@@ -655,12 +657,24 @@
     return true;
   }
 
+  function updateFragmentedZoneResistance(zone) {
+    // Keep the entry roll for the duration of contact, including across multiplayer snapshots.
+    const previous = zone.resistance;
+    zone.resistance = new Map();
+    for (const unit of game.units) {
+      if (!unit.alive || unit.playerId === zone.playerId || !TRANSPORT_UNIT_TYPES.includes(unit.type)) continue;
+      if (distance(unit, zone) > zone.radius + unit.radius) continue;
+      zone.resistance.set(unit.id, previous?.get(unit.id) ?? resistsMovementEffect(unit, zone.playerId));
+    }
+  }
+
   function getFragmentedZoneSlow(entity) {
     ensureMissileRuntimeState();
     if (!entity?.alive || entity.kind !== 'unit' || entity.airborne) return 0;
     let strongest = 0;
     for (const zone of game.missileZones) {
       if (zone.type !== MISSILE_ZONE_FRAGMENTED || zone.expiresAt <= game.time || zone.playerId === entity.playerId) continue;
+      if (zone.resistance?.get(entity.id)) continue;
       if (Math.hypot(entity.x - zone.x, entity.y - zone.y) <= zone.radius + entity.radius) strongest = Math.max(strongest, zone.slow || 0);
     }
     return strongest;
@@ -691,6 +705,9 @@
     ensureMissileRuntimeState();
     game.missileZones = game.missileZones.filter(zone => zone.expiresAt > game.time);
     if (!game.missileZones.length) return;
+    for (const zone of game.missileZones) {
+      if (zone.type === MISSILE_ZONE_FRAGMENTED) updateFragmentedZoneResistance(zone);
+    }
     const targets = [...game.units, ...game.buildings];
     for (const target of targets) {
       if (!target.alive || target.airborne || (target.kind === 'building' && target.type === 'landmine')) continue;

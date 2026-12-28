@@ -941,6 +941,19 @@
       ctx.fillStyle = color;
       ctx.fillRect(-1, -2.2, 34, 4.4);
       ctx.beginPath(); ctx.moveTo(-13, -9); ctx.lineTo(-3, -14); ctx.lineTo(4, -9); ctx.closePath(); ctx.fill();
+    } else if (u.type === 'landcruiser') {
+      // Twin tracks and a wide rear cargo deck distinguish the heavy carrier.
+      ctx.fillStyle = '#0a181b';
+      ctx.fillRect(-22, -13, 44, 5);
+      ctx.fillRect(-22, 8, 44, 5);
+      ctx.fillStyle = dark;
+      roundRect(ctx, -21, -10, 42, 20, 3); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.strokeRect(-17, -7, 21, 14);
+      ctx.fillStyle = color;
+      ctx.fillRect(9, -7, 7, 14);
+      ctx.fillRect(-9, -5, 2, 10);
+      ctx.fillRect(-13, -1, 10, 2);
     } else if (u.type === 'apc') {
       // APC: broad low troop carrier with rear compartment marker.
       roundRect(ctx, -18, -10, 36, 20, 5); ctx.fill(); ctx.stroke();
