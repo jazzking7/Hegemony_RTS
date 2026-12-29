@@ -271,7 +271,7 @@
                   </div>
                 </div>
                 <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${renderNode('dwUnlockLoyalWingman')}${line}${renderNode('dwLWEndurance')}${line}${renderNode('dwLWDiscount')}${line}${renderNode('dwLWPayload1')}${line}${renderNode('dwLWDivert2')}${line}${renderNode('dwLWPayload2')}${line}${renderNode('dwLWDivert3')}</div>
-                <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${renderNode('dwStorage')}${line}${renderNode('dwMassProduction')}${line}${renderNode('dwDroneBuildSpeed')}</div>
+                <div class="tech-fork-row"><span class="tech-fork-lead" aria-hidden="true"></span>${renderNode('dwStorage')}${line}${renderNode('dwMassProduction')}${line}${renderNode('dwDroneBuildSpeed')}${line}${renderNode('dwContinuousProduction')}</div>
               </div>
             </div></div>
           </div>`;

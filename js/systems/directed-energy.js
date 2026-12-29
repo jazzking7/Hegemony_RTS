@@ -430,7 +430,7 @@
     if (!target?.alive || target.playerId === tower.playerId || !Number.isFinite(target.hp) || target.hp <= 0) return false;
     if (target.kind === 'building') return target.type !== 'landmine' && distance(tower,target) <= range + target.radius;
     if (target.kind !== 'unit' || target.garrisoned || target.parachuting) return false;
-    if (target.type === 'loiteringMunition') return distance(tower,target) <= range + target.radius;
+    if (target.type === 'loiteringMunition') return !isProximityStealthHidden(target, tower, range) && distance(tower,target) <= range + target.radius;
     if (target.airborne || isSmokeConcealed(target)) return false;
     return distance(tower,target) <= range + target.radius;
   }

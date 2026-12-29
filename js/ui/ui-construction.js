@@ -504,7 +504,7 @@
     const type = facility.queue?.[0];
     if (!type) return '';
     const name = UNITS[type]?.name || type;
-    if (!definitionHasTag('unit', type, 'armored-vehicle')) return name;
+    if (!definitionHasTag('unit', type, 'armored-vehicle') && !DRONE_UNIT_TYPES.includes(type)) return name;
     const paid = facility.queuePaidCosts?.[0];
     const price = Number.isFinite(paid) ? ` · $${paid.toLocaleString()}` : '';
     return `${name}${price} · ${Number(duration.toFixed(3))}s`;
@@ -586,7 +586,11 @@
         node.textContent = `${price ? '' : label + ' · '}ready ${getAirbaseReadyCount(facility, type)} · ${slots} shared airframe slot${slots === 1 ? '' : 's'} open · ${def.description}`;
       }
     });
-    const queue = root.querySelector('[data-live-training-queue]');
+    refreshTrainingQueue(facility);
+  }
+
+  function refreshTrainingQueue(facility) {
+    const queue = els.selectionContent.querySelector('[data-live-training-queue]');
     if (queue) {
       const type = facility.queue[0];
       const duration = getQueuedTrainingTime(facility);
@@ -596,6 +600,105 @@
       queue.querySelector('[data-live-training-fill]').style.width = `${progress}%`;
       queue.querySelector('[data-live-training-percent]').textContent = `${Math.round(progress)}%`;
     }
+  }
+
+  function droneHubDisplay(hub) {
+    const autoType = getContinuousDroneType(hub);
+    let status = 'Off';
+    if (autoType) {
+      const head = hub.queue[0];
+      const buildingAutoOrder = head === autoType && hub.queueMeta?.[0]?.source === 'continuousDrone';
+      if (head) status = getDroneOutputRoom(hub, head) <= 0 ? 'Paused · storage full'
+        : buildingAutoOrder ? 'Producing' : 'Waiting for queue';
+      else if (getDroneHubNetworkRoom(hub, autoType) < 1) status = 'Paused · storage full';
+      else status = canQueueDroneBatch(hub, autoType, 1) ? 'Ready' : 'Paused · insufficient funds';
+    }
+    return {
+      loitering: `${getDroneHubStoredCount(hub, 'loiteringMunition')} / ${getDroneHubCapacity(hub, 'loiteringMunition')}`,
+      wingmen: `${getDroneHubStoredCount(hub, 'loyalWingman')} / ${getDroneHubCapacity(hub, 'loyalWingman')}`,
+      room: getDroneHubNetworkRoom(hub, 'loyalWingman'),
+      queue: hub.queue.length,
+      continuous: autoType ? `${UNITS[autoType].name} · ${status}` : status
+    };
+  }
+
+  function droneTrainingDetails(playerId, type) {
+    const stat = name => getDefinitionPlayerStat(playerId, 'unit', type, name);
+    const common = `${trainingPackageLabel(playerId, type)} · ${stat('hp')} HP · ${stat('speed')} speed`;
+    if (type === 'loiteringMunition') {
+      const blast = getLoiteringAOE(playerId);
+      return `${common} · ${stat('damage')} contact damage · ${blast.radius ? `${blast.damage} AoE / ${blast.radius} radius` : 'AoE locked'} · ${stat('scanRange')} detection`;
+    }
+    return `${common} · ${stat('endurance')}s endurance · ${stat('payload')} missiles × ${stat('missileDamage')} damage · ${stat('missileRange')} missile range · ${getAircraftTurnaroundSeconds(playerId, type).toFixed(1)}s turnaround · ${getLoyalWingmanSortieCap(playerId)} per sortie`;
+  }
+
+  function droneBatchTooltip(playerId, type, amount) {
+    const cost = getDroneBatchCost(playerId, type, amount);
+    const time = Number((getUnitTrainingTime(playerId, type) * amount).toFixed(3));
+    return `$${cost.toLocaleString()} · ${time}s`;
+  }
+
+  function renderDroneHubPanel(hub) {
+    const playerId = hub.playerId;
+    const details = droneHubDisplay(hub);
+    let html = `<div class="stat-block">
+      <div class="stat-row"><span>Loitering Munitions</span><strong data-drone-state="loitering">${details.loitering}</strong></div>
+      <div class="stat-row"><span>Loyal Wingmen held here</span><strong data-drone-state="wingmen">${details.wingmen}</strong></div>
+      <div class="stat-row"><span>Wingman network room</span><strong data-drone-state="room">${details.room}</strong></div>
+      <div class="stat-row"><span>Production queue</span><strong data-drone-state="queue">${details.queue}</strong></div>
+    </div>`;
+    if (playerId !== PLAYER_ID) return html;
+    const available = DRONE_UNIT_TYPES.filter(type => isDefinitionUnlocked(playerId, 'unit', type));
+    if (hasResearchCapability(playerId, 'continuousDroneProduction')) {
+      html += `<div class="section-label">CONTINUOUS PRODUCTION</div><div class="command-editor">
+        <label class="command-toggle"><span>Drone type</span><select data-drone-production-type>
+          <option value="">Off</option>
+          ${available.map(type => `<option value="${type}" ${type === hub.continuousDroneType ? 'selected' : ''}>${UNITS[type].name}</option>`).join('')}
+        </select></label>
+        <div class="command-actions"><button type="button" data-save-drone-production>APPLY</button></div>
+        <div class="research-note" role="status" data-drone-state="continuous">${details.continuous}</div>
+      </div>`;
+    }
+    const amounts = isResearchComplete(playerId, 'dwMassProduction') ? DRONE_BATCH_LEVELS.map(level => level.amount) : [1];
+    for (const type of DRONE_UNIT_TYPES) {
+      const def = UNITS[type];
+      if (!available.includes(type)) {
+        html += `<div class="train-row research-locked"><div class="train-copy"><strong>${def.name}</strong><span>RESEARCH LOCKED · ${def.description}</span></div></div>`;
+        continue;
+      }
+      html += `<div class="train-row"><div class="train-copy"><strong>${def.name}</strong><span data-drone-copy="${type}" title="${escapeHtml(def.description)}">${droneTrainingDetails(playerId, type)}</span></div><div class="drone-batch-grid">
+        ${amounts.map(amount => {
+          const discount = Math.round(getDroneBatchDiscount(playerId, amount) * 100);
+          const allowed = canQueueDroneBatch(hub, type, amount);
+          return `<button type="button" data-drone-batch="${amount}" data-drone-type="${type}" ${allowed ? '' : 'disabled'} title="${droneBatchTooltip(playerId, type, amount)}">${amount}${discount ? `<small>−${discount}%</small>` : ''}</button>`;
+        }).join('')}
+        </div><div class="drone-manual-row"><input data-command-field data-drone-manual="${type}" aria-label="${def.name} amount" type="number" min="1" max="${Math.max(1, getDroneHubNetworkRoom(hub, type))}" value="1" /><button type="button" data-drone-manual-queue="${type}">QUEUE AMOUNT</button></div></div>`;
+    }
+    return html + renderTrainingQueue(hub);
+  }
+
+  function refreshDroneHubPanel(hub) {
+    const root = els.selectionContent;
+    for (const [key, value] of Object.entries(droneHubDisplay(hub))) {
+      const node = root.querySelector(`[data-drone-state="${key}"]`);
+      if (node && node.textContent !== String(value)) node.textContent = value;
+    }
+    for (const type of DRONE_UNIT_TYPES) {
+      const copy = root.querySelector(`[data-drone-copy="${type}"]`);
+      if (copy) {
+        const details = droneTrainingDetails(hub.playerId, type);
+        if (copy.textContent !== details) copy.textContent = details;
+      }
+      const input = root.querySelector(`[data-drone-manual="${type}"]`);
+      if (input) input.max = Math.max(1, getDroneHubNetworkRoom(hub, type));
+    }
+    root.querySelectorAll('[data-drone-batch][data-drone-type]').forEach(button => {
+      const { droneType, droneBatch } = button.dataset;
+      const amount = Number(droneBatch);
+      button.disabled = !canQueueDroneBatch(hub, droneType, amount);
+      button.title = droneBatchTooltip(hub.playerId, droneType, amount);
+    });
+    refreshTrainingQueue(hub);
   }
 
   function refreshSelectionPanelLiveState() {
@@ -632,10 +735,6 @@
         const type = button.dataset.trainType;
         if (UNITS[type] && isTrainingFacilityFor(e, type)) button.disabled = getMaxTrainable(e, type) <= 0;
       });
-      root.querySelectorAll('[data-drone-batch][data-drone-type]').forEach(button => {
-        button.disabled = !canQueueDroneBatch(e, button.dataset.droneType, Number(button.dataset.droneBatch) || 0);
-      });
-
       const onsite = root.querySelector('[data-action="onsite-upgrade"]');
       if (onsite) {
         const check = canApplyBuildingOnsiteUpgrade(e);
@@ -651,6 +750,7 @@
       }
     }
 
+    if (e.type === 'droneHub') refreshDroneHubPanel(e);
     if (e.type === 'missileLaunchSite') refreshMissileLaunchSitePanelState(e);
     if (e.type === 'militaryBase' || e.type === 'airbase') refreshTrainingPanelLiveState(e);
     if (e.type === 'energyGenerator' || ENERGY_CONSUMER_TYPES.includes(e.type)) refreshDirectedEnergyPanelState(e);
@@ -877,38 +977,7 @@
       }
     }
 
-    if (e.type === 'droneHub') {
-      syncDroneHubCounts(e);
-      redistributeLoyalWingmen(e.playerId);
-      const lmStored = getDroneHubStoredCount(e, 'loiteringMunition');
-      const lwStored = getDroneHubStoredCount(e, 'loyalWingman');
-      const lmCap = getDroneHubCapacity(e, 'loiteringMunition');
-      const lwCap = getDroneHubCapacity(e, 'loyalWingman');
-      const networkWingRoom = getDroneHubNetworkRoom(e, 'loyalWingman');
-      html += `<div class="stat-block"><div class="stat-row"><span>Loitering Munitions</span><strong>${lmStored} / ${lmCap}</strong></div><div class="stat-row"><span>Loyal Wingmen held here</span><strong>${lwStored} / ${lwCap}</strong></div><div class="stat-row"><span>Wingman network room</span><strong>${networkWingRoom}</strong></div><div class="stat-row"><span>Production queue</span><strong>${e.queue.length}</strong></div></div>`;
-      if (e.playerId === PLAYER_ID) {
-        const batchAmounts = isResearchComplete(PLAYER_ID, 'dwMassProduction') ? DRONE_BATCH_LEVELS.map(level => level.amount) : [1];
-        for (const type of DRONE_UNIT_TYPES) {
-          const unlocked = isDefinitionUnlocked(PLAYER_ID, 'unit', type);
-          if (!unlocked) {
-            html += `<div class="train-row research-locked"><div class="train-copy"><strong>${UNITS[type].name}</strong><span>RESEARCH LOCKED · ${UNITS[type].description}</span></div></div>`;
-            continue;
-          }
-          const capText = type === 'loiteringMunition' ? `${lmStored}/${lmCap} stored` : `${lwStored}/${lwCap} held · Airbases receive finished Wingmen automatically`;
-          html += `<div class="train-row"><div class="train-copy"><strong>${UNITS[type].name}</strong><span>${moneyText(getUnitCost(PLAYER_ID, type))} base · ${capText} · ${UNITS[type].description}</span></div><div class="drone-batch-grid">${batchAmounts.map(amount => {
-            const discount = Math.round(getDroneBatchDiscount(PLAYER_ID, amount) * 100);
-            const allowed = canQueueDroneBatch(e, type, amount);
-            return `<button type="button" data-drone-batch="${amount}" data-drone-type="${type}" ${allowed ? '' : 'disabled'} title="${moneyText(getDroneBatchCost(PLAYER_ID, type, amount))}${discount ? ` · ${discount}% bulk discount` : ''}">${amount}${discount ? `<small>−${discount}%</small>` : ''}</button>`;
-          }).join('')}</div><div class="drone-manual-row"><input data-command-field data-drone-manual="${type}" type="number" min="1" max="${Math.max(1, getDroneHubNetworkRoom(e,type))}" value="1"/><button type="button" data-drone-manual-queue="${type}">QUEUE AMOUNT</button></div></div>`;
-        }
-        if (e.queue.length) {
-          const queuedType = e.queue[0];
-          const trainTime = getQueuedTrainingTime(e);
-          const progress = clamp((e.queueProgress / trainTime) * 100, 0, 100);
-          html += `<div class="queue-line"><span>${UNITS[queuedType].name}</span><div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div><span>${Math.round(progress)}%</span></div>`;
-        }
-      }
-    }
+    if (e.type === 'droneHub') html += renderDroneHubPanel(e);
 
     if (e.type === 'fortress') {
       const activeGarrison = (e.garrisonIds || []).map(id => game.entityById.get(id)).filter(u => u?.alive).length;
@@ -990,7 +1059,7 @@
       const cooldown = Math.max(0, (e.hiveDroneWaveCooldownUntil || 0) - game.time);
       html += `<div class="stat-block"><div class="stat-row"><span>Hive mode</span><strong>${droneMode ? 'SEARCH & DESTROY' : 'UGV PATROL'}</strong></div><div class="stat-row"><span>${droneMode ? 'Active strike drones' : 'Active hunters'}</span><strong>${living} / ${droneMode ? DRONE_WARFARE_BALANCE.hiveDroneWaveSize : 3}</strong></div><div class="stat-row"><span>Detection range</span><strong>${Math.round(getEntityStat(e, 'range', BUILDINGS.hive.range))}</strong></div><div class="stat-row"><span>Status</span><strong>${droneMode ? (living ? 'WAVE ACTIVE' : cooldown > 0 ? `REARM ${cooldown.toFixed(1)}s` : 'LAUNCHING') : (assigned?.alive ? 'ENGAGING' : 'PATROLLING')}</strong></div></div>`;
       if (e.playerId === PLAYER_ID && hasResearchCapability(PLAYER_ID, 'hiveSearchDestroyMode')) {
-        html += `<div class="section-label">HIVE CONFIGURATION</div><div class="hive-mode-grid"><button type="button" data-hive-mode="ugv" class="${!droneMode ? 'active' : ''}">UGV PATROL</button><button type="button" data-hive-mode="searchDestroy" class="${droneMode ? 'active' : ''}">SEARCH & DESTROY</button></div><div class="research-note">Search & Destroy launches 6 free Loitering Munitions per wave. Each lasts 10s; the next wave begins 2s after all six are gone. Drone SR perks apply.</div>`;
+        html += `<div class="section-label">HIVE CONFIGURATION</div><div class="hive-mode-grid"><button type="button" data-hive-mode="ugv" class="${!droneMode ? 'active' : ''}">UGV PATROL</button><button type="button" data-hive-mode="searchDestroy" class="${droneMode ? 'active' : ''}">SEARCH & DESTROY</button></div><div class="research-note">Search & Destroy launches ${DRONE_WARFARE_BALANCE.hiveDroneWaveSize} free Loitering Munitions per wave. They last up to ${DRONE_WARFARE_BALANCE.hiveLoiteringEndurance}s. Rearm takes ${DRONE_WARFARE_BALANCE.hiveDroneWaveCooldown}s once all drones are gone. Drone upgrades apply.</div>`;
       }
     }
 
@@ -1197,6 +1266,14 @@
         notify(`Paratrooper composition saved: ${total} / ${capacity}.`, 'good', 2.3);
         renderSelectionPanel();
       });
+    });
+
+    const saveDroneProduction = els.selectionContent.querySelector('[data-save-drone-production]');
+    if (saveDroneProduction) saveDroneProduction.addEventListener('click', () => {
+      const type = els.selectionContent.querySelector('[data-drone-production-type]').value || null;
+      commitSelectionEditor(() => setContinuousDroneProduction(e, type), () => {
+        refreshDroneHubPanel(e);
+      }, saveDroneProduction);
     });
 
     els.selectionContent.querySelectorAll('[data-drone-batch]').forEach(button => {
@@ -1537,32 +1614,6 @@
     return Math.min(queueSpace, facilitySpace, Math.floor(player.money / unitCost));
   }
 
-  function queueDroneBatch(hub, type, amount = 1, options = {}) {
-    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub' || !DRONE_UNIT_TYPES.includes(type)) return 0;
-    amount = Math.max(0, Math.floor(Number(amount) || 0));
-    if (!amount || !canQueueDroneBatch(hub, type, amount)) return 0;
-    const player = game.players[hub.playerId];
-    const totalCost = getDroneBatchCost(hub.playerId, type, amount);
-    const perItemPaid = amount ? totalCost / amount : 0;
-    player.money -= totalCost;
-    hub.queuePaidCosts ||= [];
-    hub.queueBuildConfigs ||= [];
-    hub.queueMeta ||= [];
-    for (let i = 0; i < amount; i++) {
-      hub.queue.push(type);
-      hub.queuePaidCosts.push(perItemPaid);
-      hub.queueBuildConfigs.push({ droneBatchAmount: amount, droneBatchDiscount: getDroneBatchDiscount(hub.playerId, amount) });
-      hub.queueMeta.push(null);
-    }
-    if (!options.silent && hub.playerId === PLAYER_ID) {
-      const discount = Math.round(getDroneBatchDiscount(hub.playerId, amount) * 100);
-      notify(`${amount} × ${UNITS[type].name} queued${discount ? ` with ${discount}% batch discount` : ''}.`, 'good', 2.4);
-      if (game.selected === hub) renderSelectionPanel();
-      refreshBuildButtons();
-    }
-    return amount;
-  }
-
   function trainUnits(base, type, amount = 1) {
     if (!isOperationalBuilding(base) || base.playerId !== PLAYER_ID || !UNITS[type]) return false;
     if (!isDefinitionUnlocked(PLAYER_ID, 'unit', type)) return notify(`${UNITS[type].name} is locked by research.`, 'warning');
@@ -1688,6 +1739,10 @@
 
   function getProgressionPanelKey(e) {
     const key = [e.id, e.constructionState || 'operational', e.level || 1, e.levelUpgrade?.targetLevel || 0];
+    if (e.type === 'droneHub' && e.playerId === PLAYER_ID) {
+      key.push(...DRONE_UNIT_TYPES.map(type => isDefinitionUnlocked(PLAYER_ID, 'unit', type)),
+        isResearchComplete(PLAYER_ID, 'dwMassProduction'), hasResearchCapability(PLAYER_ID, 'continuousDroneProduction'));
+    }
     if (e.type === 'militaryBase' && e.playerId === PLAYER_ID) {
       // Rebuild the editors when research changes the available seats or weapons.
       key.push(hasResearchCapability(PLAYER_ID, 'ifvGrenadeTurret'), getIFVTurret(PLAYER_ID));

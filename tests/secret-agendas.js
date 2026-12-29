@@ -159,3 +159,32 @@ assert.equal(replica.game.smokeZones.length, 1);
 assert.equal(replica.game.smokeZones[0].duration, 1.2);
 assert.equal(replica.isValidTarget(replica.game.entityById.get(transport.id), replica.game.entityById.get(attacker.id)), false);
 console.log('PASS authoritative transport pricing, mixed cargo, weapon selection, research and smoke replication');
+
+const droneHub = authority.createBuilding('droneHub', 0, 1100, 1300);
+const hubRef = { $entity: droneHub.id };
+const configure = type => command('setContinuousDroneProduction', [hubRef, type]);
+assert.equal(configure('loiteringMunition').ok, false);
+for (const id of ['droneWarfare', 'dwUnlockDroneHub', 'dwUnlockLoiteringMunition', 'dwStorage',
+  'dwMassProduction', 'dwDroneBuildSpeed', 'dwContinuousProduction']) {
+  assert(command('startResearch', [0, id]).ok, id);
+  authority.updateResearch(id === 'droneWarfare' ? 100 : 60);
+}
+assert.equal(command('setContinuousDroneProduction', [hubRef, 'loiteringMunition'], 1).ok, false);
+assert.equal(configure('loyalWingman').ok, false);
+assert.equal(configure('loiteringMunition'), true);
+const funds = authority.game.players[0].money;
+authority.updateTraining(0.1);
+assert.equal(authority.game.players[0].money, funds - 8);
+const droneState = vm.runInContext('({tick:3,world:PublicWorldState.pack(game)})', server);
+client.receiveAgendaWorld(JSON.parse(JSON.stringify(droneState)));
+const clientHub = replica.game.entityById.get(droneHub.id);
+assert.equal(clientHub.continuousDroneType, 'loiteringMunition');
+assert.equal(clientHub.queue.length, 1);
+assert.equal(clientHub.queueProgress, 0.1);
+assert.equal(clientHub.queuePaidCosts[0], 8);
+assert.equal(client.droneHubDisplay(clientHub).continuous, 'Loitering Munition · Producing');
+assert.equal(configure(null), true);
+authority.updateTraining(1);
+assert.equal(droneHub.droneBay.length, 1);
+assert.equal(authority.game.players[0].money, funds - 8);
+console.log('PASS authoritative Drone Hub ownership, research gating, queue synchronization and disabling');

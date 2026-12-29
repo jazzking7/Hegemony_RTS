@@ -190,11 +190,7 @@
   function getUnitCost(playerId, type) {
     const def = UNITS[type];
     if (!def) return Infinity;
-    let baseCost = def.cost;
-    if (type === 'loiteringMunition') {
-      if (isResearchComplete(playerId, 'dwLMCost2')) baseCost = 2;
-      else if (isResearchComplete(playerId, 'dwLMCost1')) baseCost = 4;
-    }
+    const baseCost = getDefinitionPlayerStat(playerId, 'unit', type, 'cost');
     const multiplier = Math.max(0, getDefinitionPlayerStat(playerId, 'unit', type, 'unitCostMultiplier', 1));
     return Math.max(0, Math.round(baseCost * multiplier * 100) / 100);
   }
@@ -209,13 +205,7 @@
   function getUnitTrainingTime(playerId, type) {
     const def = UNITS[type];
     if (!def) return Infinity;
-    let baseTime = def.trainTime;
-    if (type === 'loiteringMunition') {
-      let reduction = 0;
-      if (isResearchComplete(playerId, 'dwLMBuildSpeed1')) reduction += 0.30;
-      if (isResearchComplete(playerId, 'dwLMBuildSpeed2')) reduction += 0.30;
-      baseTime = Math.max(0.01, def.trainTime * (1 - reduction));
-    }
+    const baseTime = getDefinitionPlayerStat(playerId, 'unit', type, 'trainTime');
     return Math.max(0.01, baseTime * getTrainingMultiplier(playerId, type));
   }
 
@@ -305,15 +295,6 @@
     return INFANTRY_UNIT_TYPES.reduce((sum, type) => sum + Math.max(0, Math.floor(Number(configuration?.passengerComposition?.[type]) || 0)), 0);
   }
 
-  const DRONE_BATCH_LEVELS = Object.freeze([
-    Object.freeze({ amount: 100, discount: 0.15 }),
-    Object.freeze({ amount: 50, discount: 0.12 }),
-    Object.freeze({ amount: 25, discount: 0.09 }),
-    Object.freeze({ amount: 10, discount: 0.06 }),
-    Object.freeze({ amount: 5, discount: 0.03 }),
-    Object.freeze({ amount: 1, discount: 0 })
-  ]);
-
   function getLoyalWingmanSortieCap(playerId) {
     return Math.max(0, Math.floor(getDefinitionPlayerStat(playerId, 'unit', 'loyalWingman', 'sortieCap', DRONE_WARFARE_BALANCE.loyalWingmanSortieCap)));
   }
@@ -330,7 +311,7 @@
     return Math.round(raw * (1 - getDroneBatchDiscount(playerId, amount)) * 100) / 100;
   }
 
-  function getLoyalWingmanNetworkRoom(playerId) {
+  function getLoyalWingmanNetworkRoom(playerId, includeQueued = true) {
     let room = 0;
     let queued = 0;
     for (const building of game.buildings) {
@@ -338,14 +319,14 @@
       if (building.type === 'airbase') room += getAirbaseAvailableWingmanSlots(building);
       else if (building.type === 'droneHub') {
         room += Math.max(0, getDroneHubCapacity(building, 'loyalWingman') - getDroneHubStoredCount(building, 'loyalWingman'));
-        queued += getDroneHubQueuedCount(building, 'loyalWingman');
+        if (includeQueued) queued += getDroneHubQueuedCount(building, 'loyalWingman');
       }
     }
     return Math.max(0, room - queued);
   }
 
   function getDroneHubNetworkRoom(hub, type) {
-    if (!hub?.alive || hub.type !== 'droneHub') return 0;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub') return 0;
     const queued = getDroneHubQueuedCount(hub, type);
     if (type === 'loiteringMunition') {
       return Math.max(0, getDroneHubCapacity(hub, type) - getDroneHubStoredCount(hub, type) - queued);
@@ -355,7 +336,7 @@
   }
 
   function canQueueDroneBatch(hub, type, amount) {
-    if (!hub?.alive || hub.type !== 'droneHub' || !DRONE_UNIT_TYPES.includes(type)) return false;
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub' || !DRONE_UNIT_TYPES.includes(type) || !game.players[hub.playerId]?.alive) return false;
     if (!isDefinitionUnlocked(hub.playerId, 'unit', type)) return false;
     amount = Math.max(0, Math.floor(Number(amount) || 0));
     if (!amount || getDroneHubNetworkRoom(hub, type) < amount) return false;

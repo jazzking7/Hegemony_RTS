@@ -102,6 +102,7 @@
   trainUnits = wrap('trainUnits', trainUnits, args => args[0]?.playerId);
   trainConvoy = wrap('trainConvoy', trainConvoy, args => args[0]?.playerId);
   queueEngineerTraining = wrap('queueEngineerTraining', queueEngineerTraining, args => args[0]?.playerId, args => Number(args[1]) || 1);
+  setContinuousDroneProduction = wrap('setContinuousDroneProduction', setContinuousDroneProduction, args => args[0]?.playerId, () => ({ ok:true, queued:true }));
   queueDroneBatch = wrap('queueDroneBatch', queueDroneBatch, args => args[0]?.playerId, args => Number(args[2]) || 1);
   queueInfantryLoadoutTraining = wrap('queueInfantryLoadoutTraining', queueInfantryLoadoutTraining, args => args[0]?.playerId, args => Number(args[2]) || 1);
   queueGroundDefinitionTraining = wrap('queueGroundDefinitionTraining', queueGroundDefinitionTraining, args => args[0]?.playerId, args => Number(args[2]) || 1);

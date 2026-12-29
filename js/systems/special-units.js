@@ -504,7 +504,8 @@
     const def = UNITS.loiteringMunition;
     if (unit.hiveGenerated && Number.isFinite(unit.droneEnduranceRemaining)) {
       unit.droneEnduranceRemaining -= dt;
-      if (unit.droneEnduranceRemaining <= 0) {
+      if (unit.droneEnduranceRemaining <= 1e-9) {
+        unit.droneEnduranceRemaining = 0;
         if (hasResearchCapability(unit.playerId, 'loiteringLastDitch')) destroyEntity(unit, unit.playerId);
         else markEntityDead(unit, false);
         return;
@@ -527,7 +528,7 @@
     if (hasResearchCapability(unit.playerId, 'loiteringDispersal')) {
       // A light local separation bias keeps swarms broad without overriding the
       // mission vector. Hive-generated drones inherit this through the same SR.
-      const disperseRadius = 42;
+      const disperseRadius = DRONE_WARFARE_BALANCE.dispersalRadius;
       let disperseX = 0, disperseY = 0, neighbors = 0;
       unitGrid.queryCircle(unit.x, unit.y, disperseRadius, queryScratchC);
       for (const other of queryScratchC) {
@@ -547,12 +548,13 @@
       }
       if (neighbors) {
         const spread = normalize(disperseX, disperseY);
-        steerX += spread.x * 0.48;
-        steerY += spread.y * 0.48;
+        steerX += spread.x * DRONE_WARFARE_BALANCE.dispersalStrength;
+        steerY += spread.y * DRONE_WARFARE_BALANCE.dispersalStrength;
       }
     }
     if (hasResearchCapability(unit.playerId, 'loiteringEvasive')) {
-      const wave = Math.sin(game.time * 9.5 + unit.instanceId * 0.71) * 0.34;
+      const { evasiveFrequency, evasiveAmplitude } = DRONE_WARFARE_BALANCE;
+      const wave = Math.sin(game.time * evasiveFrequency + unit.instanceId * 0.71) * evasiveAmplitude;
       steerX += -desired.y * wave;
       steerY += desired.x * wave;
     }
@@ -599,7 +601,7 @@
     const targetY = unit.bombTargetY;
     if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) return false;
     const n = normalize(targetX - unit.x, targetY - unit.y);
-    const missileSpeed = 520;
+    const missileSpeed = DRONE_WARFARE_BALANCE.wingmanMissileSpeed;
     const d = Math.hypot(targetX - unit.x, targetY - unit.y);
     game.projectiles.push({
       kind: 'wingmanMissile', playerId: unit.playerId,
@@ -609,7 +611,7 @@
       life: Math.max(0.2, d / missileSpeed + 0.3)
     });
     unit.payloadRemaining--;
-    unit.missileCooldown = 0.30;
+    unit.missileCooldown = DRONE_WARFARE_BALANCE.wingmanMissileCooldown;
     // Small launch flash makes payload release visually obvious even at normal zoom.
     pushEffect({ type: 'wingmanLaunch', x: unit.x + n.x * (unit.radius + 5), y: unit.y + n.y * (unit.radius + 5), radius: 18, life: 0.18, maxLife: 0.18 });
     return true;

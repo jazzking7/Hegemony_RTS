@@ -20,9 +20,90 @@
     }
   }
 
+  function queueDroneBatch(hub, type, amount = 1, options = {}) {
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub' || !DRONE_UNIT_TYPES.includes(type)) return 0;
+    amount = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!amount || !canQueueDroneBatch(hub, type, amount)) return 0;
+    const player = game.players[hub.playerId];
+    const totalCost = getDroneBatchCost(hub.playerId, type, amount);
+    const perItemPaid = amount ? totalCost / amount : 0;
+    player.money -= totalCost;
+    hub.queuePaidCosts ||= [];
+    hub.queueBuildConfigs ||= [];
+    hub.queueMeta ||= [];
+    for (let i = 0; i < amount; i++) {
+      hub.queue.push(type);
+      hub.queuePaidCosts.push(perItemPaid);
+      hub.queueBuildConfigs.push({ droneBatchAmount: amount, droneBatchDiscount: getDroneBatchDiscount(hub.playerId, amount) });
+      hub.queueMeta.push(options.continuous ? { source: 'continuousDrone' } : null);
+    }
+    if (!options.silent && hub.playerId === PLAYER_ID) {
+      const discount = Math.round(getDroneBatchDiscount(hub.playerId, amount) * 100);
+      notify(`${amount} × ${UNITS[type].name} queued${discount ? ` with ${discount}% batch discount` : ''}.`, 'good', 2.4);
+      if (game.selected === hub) renderSelectionPanel();
+      refreshBuildButtons();
+    }
+    return amount;
+  }
+
+  function setContinuousDroneProduction(hub, type) {
+    if (!isOperationalBuilding(hub) || hub.type !== 'droneHub' || hub.playerId !== PLAYER_ID ||
+        !game.players[hub.playerId]?.alive || !hasResearchCapability(hub.playerId, 'continuousDroneProduction')) return false;
+    if (type !== null && (!DRONE_UNIT_TYPES.includes(type) || !isDefinitionUnlocked(hub.playerId, 'unit', type))) return false;
+    hub.continuousDroneType = type;
+    return true;
+  }
+
+  function getContinuousDroneType(hub) {
+    const type = hub.continuousDroneType;
+    return hasResearchCapability(hub.playerId, 'continuousDroneProduction') && DRONE_UNIT_TYPES.includes(type) &&
+      isDefinitionUnlocked(hub.playerId, 'unit', type) ? type : null;
+  }
+
+  function getDroneOutputRoom(hub, type) {
+    return type === 'loyalWingman' ? getLoyalWingmanNetworkRoom(hub.playerId, false)
+      : getDroneHubCapacity(hub, type) - getDroneHubStoredCount(hub, type);
+  }
+
+  function updateDroneHubTraining(hub, dt) {
+    if (!game.players[hub.playerId]?.alive) return;
+    const autoType = getContinuousDroneType(hub);
+    let remaining = dt;
+    // Only start an automatic order in an empty queue. Carry unused time into
+    // the next job, but discard idle time if storage or funds run out.
+    while (remaining > 0) {
+      if (!hub.queue.length && (!autoType || !queueDroneBatch(hub, autoType, 1, { silent: true, continuous: true }))) return;
+      const type = hub.queue[0];
+      if (getDroneOutputRoom(hub, type) <= 0) return;
+      const duration = getQueuedTrainingTime(hub);
+      const needed = Math.max(0, duration - hub.queueProgress);
+      if (remaining + 1e-9 < needed) {
+        hub.queueProgress += remaining;
+        return;
+      }
+      const record = createUnitRecord(type, hub.playerId, { readyAt: game.time, originFacilityType: 'droneHub' });
+      const stored = type === 'loyalWingman' ? storeBuiltWingman(hub, record) : storeDroneAtHub(hub, record);
+      if (!stored) return;
+      remaining = Math.max(0, remaining - needed);
+      hub.queueProgress = 0;
+      if (hub.playerId === PLAYER_ID && hub.queueMeta?.[0]?.source !== 'continuousDrone') {
+        notify(`${UNITS[type].name} ready and stored in the drone network.`, 'good', 2.3);
+      }
+      hub.queue.shift();
+      hub.queuePaidCosts?.shift();
+      hub.queueBuildConfigs?.shift();
+      hub.queueMeta?.shift();
+      if (type === 'loyalWingman') redistributeLoyalWingmen(hub.playerId);
+    }
+  }
+
   function updateTraining(dt) {
     for (const base of game.buildings) {
       if (!isOperationalBuilding(base) || (base.type !== 'militaryBase' && base.type !== 'superiorMobilizationComplex' && base.type !== 'airbase' && base.type !== 'advancedEngineeringComplex' && base.type !== 'droneHub')) continue;
+      if (base.type === 'droneHub') {
+        updateDroneHubTraining(base, dt);
+        continue;
+      }
       if (base.type === 'airbase') {
         serviceParatrooperReloads(base);
         syncAirbaseStoredCount(base);
@@ -56,19 +137,6 @@
             originFacilityType: 'airbase'
           }));
           syncAirbaseStoredCount(base);
-        } else if (base.type === 'droneHub' && DRONE_UNIT_TYPES.includes(type)) {
-          const record = createUnitRecord(type, base.playerId, {
-            lifecycleState: LIFECYCLE_STATES.STORED,
-            hp: getDefinitionPlayerStat(base.playerId, 'unit', type, 'hp', UNITS[type].hp),
-            maxHp: getDefinitionPlayerStat(base.playerId, 'unit', type, 'hp', UNITS[type].hp),
-            readyAt: game.time,
-            originFacilityType: 'droneHub'
-          });
-          if (record) {
-            const stored = type === 'loyalWingman' ? storeBuiltWingman(base, record) : storeDroneAtHub(base, record, 0);
-            if (!stored) addToCapitalReserve(base.playerId, record, type === 'loyalWingman' ? 'droneNetwork' : 'droneHub');
-          }
-          redistributeLoyalWingmen(base.playerId);
         } else if (base.type === 'advancedEngineeringComplex' && type === 'advancedEngineer') {
           const record = createUnitRecord('advancedEngineer', base.playerId, {
             lifecycleState: LIFECYCLE_STATES.STORED,
@@ -96,7 +164,7 @@
             createAndStoreUnit(base, type, { configuration, cargoRecords });
           }
         }
-        if (base.playerId === PLAYER_ID) notify(`${UNITS[type].name} ready and stored at the ${base.type === 'airbase' ? 'Airbase' : base.type === 'advancedEngineeringComplex' ? 'Engineering Complex' : base.type === 'droneHub' ? 'drone network' : base.type === 'superiorMobilizationComplex' ? 'Mobilization Complex' : 'Military Base'}.`, 'good', 2.3);
+        if (base.playerId === PLAYER_ID) notify(`${UNITS[type].name} ready and stored at the ${base.type === 'airbase' ? 'Airbase' : base.type === 'advancedEngineeringComplex' ? 'Engineering Complex' : base.type === 'superiorMobilizationComplex' ? 'Mobilization Complex' : 'Military Base'}.`, 'good', 2.3);
       }
     }
   }
@@ -113,16 +181,20 @@
     hive.hiveChildren = [];
     hive.hiveTargetId = null;
     hive.hiveRespawn = 0;
+    if (hive.hiveDroneWaveActive) {
+      hive.hiveDroneWaveCooldownUntil = game.time + DRONE_WARFARE_BALANCE.hiveDroneWaveCooldown;
+    }
     hive.hiveMode = next;
     hive.hiveDroneWaveActive = false;
-    hive.hiveDroneWaveCooldownUntil = game.time;
     if (hive.playerId === PLAYER_ID) notify(`Hive mode set to ${next === 'searchDestroy' ? 'SEARCH & DESTROY' : 'UGV PATROL'}.`, 'good', 2.3);
     if (game.selected === hive) renderSelectionPanel();
     return true;
   }
 
   function spawnHiveDroneWave(hive) {
-    if (!isOperationalBuilding(hive) || hive.type !== 'hive' || entityCount() > MAX_ENTITIES - DRONE_WARFARE_BALANCE.hiveDroneWaveSize) return 0;
+    if (!isOperationalBuilding(hive) || hive.type !== 'hive' || hive.hiveMode !== 'searchDestroy' ||
+        !hasResearchCapability(hive.playerId, 'hiveSearchDestroyMode') || hive.hiveDroneWaveActive ||
+        game.time < hive.hiveDroneWaveCooldownUntil || entityCount() > MAX_ENTITIES - DRONE_WARFARE_BALANCE.hiveDroneWaveSize) return 0;
     const enemy = findClosestEnemy(hive, getEntityStat(hive, 'range', BUILDINGS.hive.range), true);
     let spawned = 0;
     for (let i = 0; i < DRONE_WARFARE_BALANCE.hiveDroneWaveSize; i++) {

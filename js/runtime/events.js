@@ -458,6 +458,7 @@
       getAirbaseActiveWingmanCount,
       getAirbaseAvailableWingmanSlots,
       queueDroneBatch,
+      setContinuousDroneProduction,
       takeStoredDrone,
       storeDroneAtHub,
       storeWingmanAtAirbase,

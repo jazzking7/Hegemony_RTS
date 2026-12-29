@@ -11,12 +11,12 @@
     return getEntityStat(attacker, 'range', def.range || 0);
   }
 
-  function isProximityStealthHidden(target, attacker) {
+  function isProximityStealthHidden(target, attacker, weaponRange) {
     if (!target?.alive || target.type !== 'loiteringMunition' || hasStatus(target, 'revealed')) return false;
     if (!isResearchComplete(target.playerId, 'dwLMStealth')) return false;
-    const range = getAttackerTargetingRange(attacker);
+    const range = weaponRange ?? getAttackerTargetingRange(attacker);
     if (range <= 0) return true;
-    return distance(target, attacker) > range * 0.5;
+    return distance(target, attacker) > range * DRONE_WARFARE_BALANCE.stealthRangeFraction;
   }
 
   function isAirStealthHidden(target, attacker) {

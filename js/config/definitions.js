@@ -164,23 +164,23 @@
     droneHubCost: 800,
     droneHubHp: 900,
     droneHubRadius: 37,
-    loiteringCost: 5,
+    loiteringCost: 8,
     loiteringHp: 15,
     loiteringDamage: 250,
     loiteringSpeed: 185,
     loiteringRadius: 4,
-    loiteringTrainTime: 0.15,
+    loiteringTrainTime: 0.5,
     loiteringScanRange: 235,
     loiteringAoeDamage: 80,
-    loiteringAoeRadius: 20,
+    loiteringAoeRadius: 30,
     hiveLoiteringEndurance: 10,
-    hiveDroneWaveSize: 6,
+    hiveDroneWaveSize: 4,
     hiveDroneWaveCooldown: 2,
-    loyalWingmanCost: 400,
+    loyalWingmanCost: 100,
     loyalWingmanHp: 300,
     loyalWingmanSpeed: 350,
     loyalWingmanRadius: 9,
-    loyalWingmanTrainTime: 4,
+    loyalWingmanTrainTime: 5,
     loyalWingmanEndurance: 40,
     loyalWingmanPayload: 1,
     loyalWingmanMissileDamage: 250,
@@ -190,8 +190,25 @@
     aaWingmanRetargetRadius: 100,
     hubLoiteringCapacity: 200,
     hubWingmanCapacity: 10,
-    airbaseWingmanCapacityPerAircraft: 2
+    airbaseWingmanCapacityPerAircraft: 2,
+    storageMultiplier: 1.25,
+    stealthRangeFraction: 0.5,
+    dispersalRadius: 42,
+    dispersalStrength: 0.48,
+    evasiveFrequency: 9.5,
+    evasiveAmplitude: 0.34,
+    wingmanMissileSpeed: 520,
+    wingmanMissileCooldown: 0.30
   });
+
+  const DRONE_BATCH_LEVELS = Object.freeze([
+    Object.freeze({ amount: 100, discount: 0.15 }),
+    Object.freeze({ amount: 50, discount: 0.12 }),
+    Object.freeze({ amount: 25, discount: 0.09 }),
+    Object.freeze({ amount: 10, discount: 0.06 }),
+    Object.freeze({ amount: 5, discount: 0.03 }),
+    Object.freeze({ amount: 1, discount: 0 })
+  ]);
 
   const COMMAND_AUTOMATION_BALANCE = Object.freeze({
     coordinationCenterCost: 1500,
@@ -393,7 +410,7 @@
       name: 'Drone Hub', icon: '◇', category: 'utility', cost: DRONE_WARFARE_BALANCE.droneHubCost,
       hp: DRONE_WARFARE_BALANCE.droneHubHp, radius: DRONE_WARFARE_BALANCE.droneHubRadius,
       researchRequirement: { research: 'dwUnlockDroneHub' },
-      description: 'Mass-produces and stores drones. Deploys Loitering Munitions and supplies Loyal Wingmen to Airbases.'
+      description: 'Builds and stores Loitering Munitions and Loyal Wingmen. Research Continuous Production to refill stock automatically.'
     },
     missileLaunchSite: {
       name: 'Missile Launch Site', shortName: 'MLS', icon: '▲', category: 'utility', cost: MISSILE_BATTERY_BALANCE.launchSiteCost,
@@ -480,7 +497,7 @@
     hive: {
       name: 'Hive Turret', icon: '⬡', category: 'defense', cost: 240,
       hp: 1300, radius: 28, range: 500,
-      description: 'Dispatches squads of 3 autonomous hunters.'
+      description: `Dispatches autonomous hunters. Drone Warfare unlocks waves of ${DRONE_WARFARE_BALANCE.hiveDroneWaveSize} Loitering Munitions.`
     },
     airDefense: {
       name: 'Air-Defense Tower', shortName: 'Air Defense', icon: '⌁', category: 'defense', cost: 450,
@@ -553,7 +570,7 @@
       cooldown: 0, radius: DRONE_WARFARE_BALANCE.loiteringRadius, trainTime: DRONE_WARFARE_BALANCE.loiteringTrainTime, projectileSpeed: 0,
       scanRange: DRONE_WARFARE_BALANCE.loiteringScanRange, aoeDamage: DRONE_WARFARE_BALANCE.loiteringAoeDamage, aoeRadius: DRONE_WARFARE_BALANCE.loiteringAoeRadius,
       researchRequirement: { research: 'dwUnlockLoiteringMunition' },
-      description: 'Disposable low-altitude suicide drone. Very fast, fragile, and devastating on contact.'
+      description: 'Disposable strike drone. Detonates on contact or at its destination. Blast Charge unlocks area damage.'
     },
     loyalWingman: {
       name: 'Loyal Wingman', cost: DRONE_WARFARE_BALANCE.loyalWingmanCost, hp: DRONE_WARFARE_BALANCE.loyalWingmanHp,
@@ -562,7 +579,7 @@
       endurance: DRONE_WARFARE_BALANCE.loyalWingmanEndurance, payload: DRONE_WARFARE_BALANCE.loyalWingmanPayload,
       missileDamage: DRONE_WARFARE_BALANCE.loyalWingmanMissileDamage, missileRange: DRONE_WARFARE_BALANCE.loyalWingmanMissileRange,
       sortieCap: DRONE_WARFARE_BALANCE.loyalWingmanSortieCap, researchRequirement: { research: 'dwUnlockLoyalWingman' },
-      description: 'Reusable unmanned aircraft escort. Adds air-ground payload and draws anti-air fire before manned aircraft.'
+      description: 'Reusable escort that draws anti-air fire and launches air-to-ground missiles. Returns to an Airbase to rearm.'
     },
     advancedEngineer: {
       name: 'Advanced Engineer', cost: ADVANCED_ENGINEERING_BALANCE.engineerCost, hp: ADVANCED_ENGINEERING_BALANCE.engineerHp,

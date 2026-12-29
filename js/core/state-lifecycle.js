@@ -296,7 +296,7 @@
   }
 
   function getDroneStorageMultiplier(playerId) {
-    return isResearchComplete(playerId, 'dwStorage') ? 1.25 : 1;
+    return isResearchComplete(playerId, 'dwStorage') ? DRONE_WARFARE_BALANCE.storageMultiplier : 1;
   }
 
   function getDroneHubCapacity(hub, type) {
@@ -594,6 +594,7 @@
       bomberBay: [],
       loyalWingmanBay: [],
       droneBay: [],
+      continuousDroneType: null,
       engineerBay: [],
       engineerDesiredCount: 0,
       engineerAutoOUEnabled: false,
