@@ -164,7 +164,7 @@
     droneHubCost: 800,
     droneHubHp: 900,
     droneHubRadius: 37,
-    loiteringCost: 8,
+    loiteringCost: 15,
     loiteringHp: 15,
     loiteringDamage: 250,
     loiteringSpeed: 185,

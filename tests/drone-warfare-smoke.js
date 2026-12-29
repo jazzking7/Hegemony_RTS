@@ -42,7 +42,7 @@ function near(actual, expected) {
   assert.equal(d.getAirbaseWingmanCapacity(airbase), aircraftSlots * 2);
   assert.equal(d.BUILDINGS.droneHub.cost, 800);
   assert.equal(hub.hp, 900);
-  assert.equal(d.getUnitCost(0, lm), 8);
+  assert.equal(d.getUnitCost(0, lm), 15);
   assert.equal(d.getUnitTrainingTime(0, lm), 0.5);
   assert.equal(d.getUnitCost(0, lw), 100);
   assert.equal(d.getUnitTrainingTime(0, lw), 5);
@@ -78,13 +78,13 @@ function near(actual, expected) {
   assert(d.startResearch(0, blast[0]).ok);
   assert(!d.canStartResearch(0, survival[0]).ok);
   d.updateResearch(60);
-  assert.equal(d.getUnitCost(0, lm), 6);
+  assert.equal(d.getUnitCost(0, lm), 12);
   assert.equal(d.getLoiteringAOE(0).damage, 104);
   assert.equal(d.getLoiteringAOE(0).radius, 30);
   unlock(d, [assembly[1]]);
   near(d.getUnitTrainingTime(0, lm), 0.35);
   unlock(d, [assembly[2], assembly[3], ...blast.slice(1), ...survival, ...wingman, ...logistics]);
-  assert.equal(d.getUnitCost(0, lm), 4);
+  assert.equal(d.getUnitCost(0, lm), 9);
   near(d.getUnitTrainingTime(0, lm), 1 / 6);
   assert.equal(d.getUnitCost(0, lw), 85);
   near(d.getUnitTrainingTime(0, lw), 5 / 1.2);
@@ -96,9 +96,9 @@ function near(actual, expected) {
   for (const [amount, discount] of [[1, 0], [5, 0.03], [10, 0.06], [25, 0.09], [50, 0.12], [100, 0.15]]) {
     assert.equal(d.getDroneBatchDiscount(0, amount), discount);
   }
-  assert.equal(d.getDroneBatchCost(0, lm, 100), 340);
+  assert.equal(d.getDroneBatchCost(0, lm, 100), 765);
   assert.equal(d.queueDroneBatch(hub, lm, 100), 100);
-  assert.equal(hub.queuePaidCosts[0], 3.4);
+  assert.equal(hub.queuePaidCosts[0], 7.65);
   d.updateTraining(100 / 6);
   assert.equal(d.getDroneHubStoredCount(hub, lm), 100);
   const drone = d.createUnitFromRecord(d.takeStoredDrone(hub, lm), 1100, 1000);
@@ -178,11 +178,11 @@ function near(actual, expected) {
   assert.equal(d.setContinuousDroneProduction(hub, lw), false);
   assert.equal(d.setContinuousDroneProduction(hub, 'tank'), false);
   assert(d.setContinuousDroneProduction(hub, lm));
-  player.money = 3;
+  player.money = 8;
   d.updateTraining(1);
   assert.equal(hub.queue.length, 0);
   assert.match(context.droneHubDisplay(hub).continuous, /insufficient funds/);
-  player.money = 4;
+  player.money = 9;
   d.updateTraining(0.01);
   assert.equal(hub.queue.length, 1);
   assert.equal(player.money, 0);
@@ -197,16 +197,16 @@ function near(actual, expected) {
   player.money = 10000;
   for (let i = 0; i < 30; i++) d.updateTraining(1 / 30);
   assert.equal(hub.droneBay.length, 7);
-  assert.equal(player.money, 10000 - 6 * 4);
+  assert.equal(player.money, 10000 - 6 * 9);
   d.updateTraining(60);
   assert.equal(hub.droneBay.length, 250);
   assert.equal(hub.queue.length, 0);
-  assert.equal(player.money, 10000 - 249 * 4);
+  assert.equal(player.money, 10000 - 249 * 9);
   assert.match(context.droneHubDisplay(hub).continuous, /storage full/);
   d.takeStoredDrone(hub, lm);
   d.updateTraining(1 / 6);
   assert.equal(hub.droneBay.length, 250);
-  assert.equal(player.money, 9000);
+  assert.equal(player.money, 7750);
   assert.equal(d.getMilitaryCapacityUsed(0), 0);
   unlock(d, wingman);
   assert(d.setContinuousDroneProduction(other, lw));
@@ -230,7 +230,7 @@ function near(actual, expected) {
   const html = context.document.getElementById('selectionContent').innerHTML;
   assert(html.includes('data-drone-production-type'));
   assert(html.includes('value="loiteringMunition" selected'));
-  assert(html.includes('$340 · 16.667s'));
+  assert(html.includes('$765 · 16.667s'));
   assert(html.includes('250 / 250'));
   console.log('PASS independent continuous production, throughput, funds, capacity, manual orders and live Hub UI');
 }
